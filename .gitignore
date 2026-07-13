@@ -1,0 +1,58 @@
+# 凭证 — 绝不提交
+cookies.json
+.env
+*.cookies
+secrets*
+*token*
+
+# 数据 — 真实抓取数据不提交，只提交脱敏 demo.db
+*.db
+!demo.db
+data/raw/
+*.cache
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# 临时
+*.log
+.DS_Store
+/tmp/
+
+# 开发追踪 — 不进 repo（保持开源仓库干净）
+.planning/
+/task_plan.md
+/findings.md
+/progress.md
+
+# 测试/工具缓存
+.coverage
+.mypy_cache/
+.ruff_cache/
+
+# 大体积产物 / 采集运行时缓存
+/output/
+.playwright-cli/
+examples/.playwright-cli/
+
+# SQLite WAL 临时文件
+*.db-shm
+*.db-wal
+
+# FDE 商业资产兜底（真实数据/采集脚本/情报 dashboard，已移出仓库，防未来误放）
+examples/harvest.py
+examples/fans.py
+examples/enrich_detail.py
+examples/build_dashboard.py
+examples/fetch_all_pw.py
+examples/fetch_detail_batch.py
+examples/fetch_search_pw.py
+examples/dashboard_*
+examples/backups/

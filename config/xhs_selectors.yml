@@ -1,0 +1,27 @@
+# 小红书字段映射配置 — 改版时只改这里，不动 xhs.py 代码
+# 抓取方式：cookies + 帖子页 HTML 的 window.__INITIAL_STATE__ 解析
+
+initial_state:
+  # __INITIAL_STATE__ 在 HTML 中的提取正则（边界用 </script>，防 JSON 内嵌 } 截断）
+  regex: 'window\.__INITIAL_STATE__\s*=\s*(\{.+?\})\s*</script>'
+  # note 数据在 state 里的路径
+  note_map_path: [note, noteDetailMap]
+  # 当前笔记 ID 路径（noteDetailMap 可能含推荐笔记，用它定位避免取错）
+  current_id_path: [note, currentNoteId]
+
+# interactInfo 互动数字段名 → 统一指标名（⭐ 小红书改版最常改这里）
+metrics:
+  like_count: likedCount
+  collect_count: collectedCount      # ⭐ 小红书核心信号：收藏（非点赞）
+  comment_count: commentCount
+  share_count: shareCount
+
+# note 内字段名（改版核对）
+note_fields:
+  id_keys: [noteId, id]              # 按序取第一个非空
+  cover_list: imageList
+  cover_url_key: urlDefault
+  tag_list: tagList
+  tag_name_key: name
+
+url_template: "https://www.xiaohongshu.com/explore/{note_id}"

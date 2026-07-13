@@ -1,0 +1,51 @@
+[project]
+name = "prism-insights"
+version = "0.2.0"
+description = "Prism — 平台无关的内容调研框架；一束数据进，多维洞察出。首发小红书 adapter。"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "millennialdreamer" }]
+dependencies = [
+    "pyyaml>=6.0",
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+forecast = ["scikit-learn>=1.3"]      # 预测引擎(线性回归回测)
+cookies = ["pycryptodome>=3.20"]      # macOS 从 Chrome profile 自动读+解密 cookies(可选便利层)
+dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.5", "mypy>=1.10"]
+
+[project.scripts]
+prism = "prism:main"
+
+[project.urls]
+Homepage = "https://github.com/millennialdreamer/prism"
+Repository = "https://github.com/millennialdreamer/prism"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["compliance", "prism"]
+packages = ["framework", "framework.adapters", "framework.analysis"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+# pycodestyle / pyflakes / isort / bugbear / pyupgrade
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]   # 行长由格式化处理，不报错
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true   # 第三方无类型 stub 时不报错
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

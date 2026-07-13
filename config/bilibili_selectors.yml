@@ -1,0 +1,27 @@
+# B站 (Bilibili) 字段映射配置 — API 字段 → 统一指标名
+# 抓取方式: B站 web API 多数零签名零登录 (公开数据直拿)，无小红书/抖音反爬负担
+
+# stat 对象字段名 → 统一指标名 (B站改版改这里，不动代码)
+metrics:
+  view_count: view          # 播放
+  like_count: like          # 点赞
+  coin_count: coin          # ⭐ B站独有: 投币 (花硬币的强认可，比点赞稀缺)
+  collect_count: favorite   # 收藏 (同小红书核心信号)
+  share_count: share        # 分享
+  comment_count: reply      # 评论
+  danmaku_count: danmaku    # ⭐ B站独有: 弹幕
+
+# video 内字段名 (改版核对)
+video_fields:
+  id_key: bvid
+  title_key: title
+  desc_key: desc
+  cover_key: pic
+  pubdate_key: pubdate
+  owner_key: owner          # {mid, name, face}
+
+# API 路径 (零签名)
+api:
+  popular: "/x/web-interface/popular"   # 热门
+  view: "/x/web-interface/view"         # 单视频
+url_template: "https://www.bilibili.com/video/{bvid}"
