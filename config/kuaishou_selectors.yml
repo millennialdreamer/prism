@@ -1,0 +1,12 @@
+# 快手 (Kuaishou) 字段映射配置
+# ⚠️ 游客态硬墙: 分享页为登录态 SPA，互动数 JS 渲染，HTML 通常无数据。
+# 仅种子 ID 模式(fetch_by_ids)尝试解析，无数据时指标留空(不造假)。
+
+# 分享页可能命中的 JSON 字段名 → 统一指标名
+metrics:
+  like_count: likeCount
+  comment_count: commentCount
+  view_count: viewCount
+  share_count: shareCount
+
+url_template: "https://www.kuaishou.com/short-video/{video_id}"

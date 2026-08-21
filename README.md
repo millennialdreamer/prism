@@ -11,9 +11,21 @@
 platform and it turns raw posts into structured, comparable insight — engagement quant,
 sentiment, time-series, and virality forecasts — all on one unified schema.
 
-**Xiaohongshu (RED) and Bilibili adapters ship today.** Adding a platform means writing *one
-adapter*, not a new tool — and it's proven: the same `collect_rate_ranking` analysis runs on
-both platforms unchanged.
+**Four adapters ship today: Xiaohongshu (RED), Bilibili, Douyin, and Kuaishou.** Adding a
+platform means writing *one adapter*, not a new tool — and it's proven: the same
+`collect_rate_ranking` analysis runs across all of them unchanged.
+
+### Where Prism fits
+
+Open source already has excellent **scrapers**. What's missing is the layer *above* them —
+turning raw pulls into structured, comparable, exportable insight. Prism is that analysis layer.
+
+- **Built for** technical operators, indie developers and small data teams who want to *own*
+  their data, not rent a black-box dashboard.
+- **Bring your own data.** Prism speaks a universal 5-table schema — use the built-in adapters,
+  a MediaCrawler export, or any source you like.
+- **Why not a SaaS tool?** Listening suites are closed, siloed per platform and priced for
+  brands. Prism is open, cross-platform under *one* schema, and fully self-hostable.
 
 > 🇨🇳 中文文档见 [README_zh.md](./README_zh.md)
 

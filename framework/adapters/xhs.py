@@ -21,6 +21,7 @@ import os
 import re
 import ssl
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
@@ -236,6 +237,49 @@ class XHSAdapter(SourceAdapter):
             except Exception:                            # noqa: BLE001 单条网络抖动等，跳过不中断整批
                 continue
         return out
+
+    def fetch_search(self, keywords: list[str], segment: str = "", category: str = "",
+                     limit: int = 20) -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
+        """小红书关键词搜索(非仅首页推荐) → 逐笔记进详情页拿完整指标(含收藏)。
+
+        接口: GET https://www.xiaohongshu.com/search_result?keyword={kw}&source=web_search
+        解析搜索页 __INITIAL_STATE__ 的 feeds(同首页推荐结构: noteCard + id + xsecToken)。
+        多关键词逐个搜，受 RateLimiter 控速。返回 records 列表。
+        """
+        out: list[tuple[Entity, Item, list[Metric], list[Text]]] = []
+        for kw in keywords:
+            if len(out) >= limit:
+                break
+            try:
+                url = (f"https://www.xiaohongshu.com/search_result"
+                       f"?keyword={urllib.parse.quote(kw)}&source=web_search")
+                state = parse_initial_state(self._fetch_html(url))
+            except RuntimeError:
+                raise                                            # cookie 失效致命
+            except Exception as e:                               # noqa: BLE001 搜索页抓取失败跳过该词
+                print(f"[xhs] 搜索 '{kw}' 页抓取失败: {e}")
+                continue
+            feeds = ((state or {}).get("feeds") or (state or {}).get("note", {}).get("feeds")
+                     or (state or {}).get("search", {}).get("feeds") or [])[:limit]
+            for f in feeds:
+                if len(out) >= limit:
+                    break
+                nc = f.get("noteCard") or f.get("note") or {}
+                if not nc.get("type"):                           # 跳过占位/广告位
+                    continue
+                nid = f.get("id") or (nc.get("id"))
+                token = f.get("xsecToken") or (nc.get("xsecToken") or "")
+                if not nid:
+                    continue
+                try:
+                    note = extract_note(parse_initial_state(self._fetch_html(self._detail_url(nid, token))), nid)
+                    if note:
+                        out.append(note_to_records(note, segment, category))
+                except RuntimeError:
+                    raise
+                except Exception:                                # noqa: BLE001 单条抖动跳过
+                    continue
+        return out[:limit]
 
     # 博主主页批量抓取 — Phase 0.3 实测确认是 __INITIAL_STATE__ 还是签名 API 后实现
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:

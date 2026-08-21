@@ -23,30 +23,51 @@ from framework.store import Store
 _ADAPTERS = {
     "xhs": ("framework.adapters.xhs", "XHSAdapter", "fetch_feed"),
     "bilibili": ("framework.adapters.bilibili", "BilibiliAdapter", "fetch_popular"),
+    "douyin": ("framework.adapters.douyin", "DouyinAdapter", "fetch_feed"),
+    "kuaishou": ("framework.adapters.kuaishou", "KuaishouAdapter", "fetch_by_ids"),
 }
 
 
 def analyze(platform: str, *, limit: int = 20, db: str = "prism.db", **adapter_opts) -> Insights:
     """One call: pick the adapter, fetch `limit` items, store to the 5 tables, return Insights.
 
-    platform     : 'xhs' | 'bilibili'.
-    adapter_opts : forwarded to the adapter constructor (e.g. chrome_profile="Default" for xhs).
+    platform     : 'xhs' | 'bilibili' | 'douyin' | 'kuaishou'.
+    adapter_opts : forwarded to the adapter constructor / fetch method.
+                   douyin → category_keywords=[...] (美食筛选用)
+                   kuaishou → ids=[vid,...] (种子 ID 模式; 游客发现被硬墙)
     """
     if platform not in _ADAPTERS:
         raise ValueError(f"unknown platform '{platform}'; available: {list(_ADAPTERS)}")
+    # 分离"构造参"与"抓取参": ids/category_keywords 进 fetch，其余进构造
+    ctor_opts = {k: v for k, v in adapter_opts.items()
+                 if k not in ("ids", "category_keywords", "sign")}
+    fetch_opts: dict = {}
+    if "ids" in adapter_opts:
+        fetch_opts["ids"] = adapter_opts["ids"]
+    if "category_keywords" in adapter_opts:
+        ctor_opts["category_keywords"] = adapter_opts["category_keywords"]
+    if "sign" in adapter_opts:
+        ctor_opts["sign"] = adapter_opts["sign"]
     mod_path, cls_name, fetch_name = _ADAPTERS[platform]
     mod = __import__(mod_path, fromlist=[cls_name])
-    adapter = getattr(mod, cls_name)(**adapter_opts)
-    records = getattr(adapter, fetch_name)(limit=limit)
+    adapter = getattr(mod, cls_name)(**ctor_opts)
+
+    if fetch_name == "fetch_by_ids":
+        records = getattr(adapter, fetch_name)(**fetch_opts)
+    else:
+        records = getattr(adapter, fetch_name)(limit=limit, **fetch_opts)
 
     store = Store(db)
+    n = 0
     for entity, item, metrics, texts in records:
         store.upsert_entity(entity)
         store.upsert_item(item)
         store.add_metrics(metrics)
         for t in texts:
             store.add_text(t)
+        n += 1
     store.close()
+    print(f"  → 入库 {n} 条（{platform}）")
     return Insights(sqlite3.connect(db), platform)
 
 
@@ -114,6 +135,12 @@ def main(argv: list[str] | None = None) -> None:
     pa.add_argument("platform", choices=list(_ADAPTERS))
     pa.add_argument("--limit", type=int, default=15)
     pa.add_argument("--profile", default=None, help="Chrome profile for cookie auto-read (xhs)")
+    pa.add_argument("--ids", default=None, help="comma-separated video IDs for kuaishou seed mode")
+    pa.add_argument("--cats", default=None,
+                    help="comma-separated keywords to filter douyin feed (e.g. 火锅,探店)")
+    pa.add_argument("--sign", action="store_true",
+                    help="inject a_bogus signature into douyin feed URL (stability boost; "
+                         "visitor feed works without it)")
 
     args = p.parse_args(argv)
     if args.cmd == "demo":
@@ -124,9 +151,19 @@ def main(argv: list[str] | None = None) -> None:
         ins.close()
         print("\n✓ offline demo data. Live: prism analyze bilibili --limit 15")
     elif args.cmd == "analyze":
-        opts = {"chrome_profile": args.profile} if args.profile else {}
+        opts: dict = {"chrome_profile": args.profile} if args.profile else {}
+        if args.cats:
+            opts["category_keywords"] = [c.strip() for c in args.cats.split(",") if c.strip()]
+        if args.ids:
+            opts["ids"] = [i.strip() for i in args.ids.split(",") if i.strip()]
+        if args.sign:
+            opts["sign"] = True
         print(f"Fetching {args.platform} (limit={args.limit}) …\n")
-        ins = analyze(args.platform, limit=args.limit, **opts)
+        try:
+            ins = analyze(args.platform, limit=args.limit, **opts)
+        except Exception as e:
+            print(f"✗ {args.platform} 抓取失败: {e}")
+            return
         _print_report(ins)
         ins.close()
     else:
