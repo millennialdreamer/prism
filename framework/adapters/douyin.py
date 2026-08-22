@@ -5,7 +5,7 @@ douyin.py — 抖音 (Douyin) 数据源适配器
 把抖音视频翻译成通用契约 Entity/Item/Metric/Text。
 
 ⚠️ 真实性说明（已实测，2026-07）：
-- 抖音 **web 端关键词搜索** 服务端强制登录（status_code 2483），签名(a_bogus)解决不了账号层。
+- 抖音 **web 端关键词搜索** 服务端强制登录（status_code 2483），非账号层手段无法绕过。
 - 抖音 **App 端 feed** 游客态可用：`aweme.snssdk.com/aweme/v1/feed/` 返回 status=0 + 真实视频。
   → 本适配器使用此路径，零登录零扫码。
 - 抖音 App 端 **关键词搜索** 游客态被"软墙"拦截（status=0 但空结果），故不提供搜索，改用
@@ -13,7 +13,7 @@ douyin.py — 抖音 (Douyin) 数据源适配器
 
 设计：
 - 解析层 (aweme_to_records) = 纯函数，不碰网络（可 mock 测）。
-- 抓取层 (fetch_feed) 调抖音 App feed 游客接口；可选注入 a_bogus 签名提升稳定性。
+- 抓取层 (fetch_feed) 调抖音 App feed 游客接口（游客态直接可用，无需任何签名绕过）。
 - 所有用户对象入库前过 compliance.scrub_user 脱敏。
 """
 from __future__ import annotations
@@ -56,9 +56,6 @@ def load_config(path: str | None = None) -> dict:
 _CFG = load_config()
 
 # 可选的赛道关键词过滤示例（此处为美食类）; 空列表=不过滤全量
-# a_bogus 签名脚本路径（可选）：GPL 依赖不随 Prism 分发，用户自备后用环境变量指向
-# export PRISM_DOUYIN_SIGN_JS=/path/to/ab_generate.js
-_SIGN_JS = os.environ.get("PRISM_DOUYIN_SIGN_JS", "")
 _FOOD_KW = ["吃", "美食", "火锅", "菜", "探店", "餐", "菜市", "小吃", "店",
             "烧烤", "串", "麻辣", "川", "辣", "夜市", "大排档", "做饭", "教程"]
 
@@ -126,17 +123,15 @@ def aweme_to_records(a: dict, segment: str = "", category: str = "",
 
 class DouyinAdapter(SourceAdapter):
     platform = PLATFORM
-    capabilities = {"items"}   # feed 游客；entity 批量待签名完善
+    capabilities = {"items"}   # feed 游客态可用
 
     def __init__(self, rate_limiter=None, category_keywords: list[str] | None = None,
-                 sign: bool = False, cookies: str | None = None):
+                 cookies: str | None = None):
         """category_keywords: 非空则只保留命中关键词的视频(按赛道过滤)。
-        sign: 是否对 feed URL 注入 a_bogus 签名(默认 False，游客接口实测无需签名即可返回)。
         cookies: 登录态 Cookie 字符串(由 chrome_cookies.cookie_str 提供)，注入后走登录态
                  feed —— 返回更稳定更多(解决游客态空返回)。为空则保持游客态零登录。"""
         self.rl = rate_limiter or compliance.RateLimiter()
         self.cat_kw = category_keywords if category_keywords is not None else _FOOD_KW
-        self.sign = sign
         self.cookies = cookies
 
     def _build_url(self, max_cursor: int, count: int = 20) -> str:
@@ -146,46 +141,7 @@ class DouyinAdapter(SourceAdapter):
                   f"&feed_style=1&touchscreen=1")
         if self.cookies:
             params += "&is_login=1"
-        url = f"{_BASE}?{params}"
-        if self.sign:
-            url = self._sign_url(url)
-        return url
-
-    def _sign_url(self, url: str) -> str:
-        """可选：注入 a_bogus 签名（需用户自备 ab_generate.js，见 PRISM_DOUYIN_SIGN_JS）。
-
-        加固：RELEASE 模式下 ab_generate.js 的 stdout 应为纯签名；此处再取最后一行 +
-        只保留 base64url 安全字符，防调试日志污染（历史 bug：DEBUG 模式把 rc4/digest
-        日志打进 stdout 导致 URL 含控制字符）。
-        """
-        if not _SIGN_JS:          # 未配置签名脚本 → 跳过签名（游客接口通常无需签名）
-            return url
-        try:
-            import subprocess, tempfile, re as _re
-            ts = str(int(time.time() * 1000))
-            uri = _re.sub(r"^https?://[^/]+", "", url)
-            script = (
-                # polyfill: ab_generate.js 在原浏览器环境跑，纯 node 缺 window/navigator/screen
-                "global.window = global;\n"
-                "global.screen = {width:2560,height:1440,availWidth:2560,availHeight:1392,sizeWidth:2560,sizeHeight:1440};\n"
-                "global.navigator = {userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-                " (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36', platform:'Win32', vendorSubs:{}};\n"
-                "global.performance = global.performance || {now: () => Date.now()};\n"
-                f"const {{makeABogus}}=require({_SIGN_JS!r});"
-                f"console.log(makeABogus({uri!r},{ts!r}));")
-            with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as f:
-                f.write(script); tmp = f.name
-            out = subprocess.run(["node", tmp], capture_output=True, text=True, timeout=30)
-            os.unlink(tmp)
-            # 取最后非空行（签名应在末行），再过滤非 base64url 字符
-            lines = [ln.strip() for ln in out.stdout.splitlines() if ln.strip()]
-            ab = lines[-1] if lines else ""
-            ab = _re.sub(r"[^A-Za-z0-9_\-=]", "", ab)
-            if ab:
-                return f"{url}&a_bogus={ab}&ts={ts}"
-        except Exception:
-            pass
-        return url
+        return f"{_BASE}?{params}"
 
     def _fetch_json(self, url: str, retries: int = 3) -> dict:
         ctx = ssl.create_default_context()
@@ -270,8 +226,6 @@ class DouyinAdapter(SourceAdapter):
                 url = (f"https://aweme.snssdk.com/aweme/v1/aweme/detail/"
                        f"?aweme_id={vid}&device_platform=android&version_name=22.0.0"
                        f"&channel=googleplay&app_name=aweme")
-                if self.sign:
-                    url = self._sign_url(url)
                 data = self._fetch_json(url)
                 a = data.get("aweme_detail")
                 if not a:

@@ -136,7 +136,7 @@ class BilibiliAdapter(SourceAdapter):
         v = data.get("data")
         return video_to_records(v, segment, category) if v else None
 
-    # up主主页批量 — 待 wbi 签名实现(B站 wbi 比抖音 a_bogus 简单很多, 几十行 md5)
+    # up主主页批量 — 待实现
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:
         raise NotImplementedError("up主主页待 wbi 签名实现")
 

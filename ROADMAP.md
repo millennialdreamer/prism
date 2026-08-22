@@ -6,28 +6,32 @@ contributions on any of these are welcome.
 ## Shipped
 
 - ✅ Universal 5-table schema (`entities` / `items` / `metrics` / `texts` / `features`)
-- ✅ Xiaohongshu adapter — parse + fetch + macOS Chrome cookie auto-read
-- ✅ Bilibili adapter — zero-sign/zero-login API → 5 tables; **reuses the analysis layer
-  unchanged** (`collect_rate_ranking` runs on B站 as-is) + B站-unique coin-rate / danmaku
+- ✅ **Four platform adapters** — Xiaohongshu · Bilibili · Douyin · Kuaishou. All of them feed
+  the same schema, and **the analysis layer runs across them unchanged**: the very same
+  `collect_rate_ranking` works as-is on every platform. Plus platform-specific extras where they
+  exist (Bilibili coin-rate / danmaku).
+- ✅ Collect-rate (`saves / likes`) as the core content-value signal
 - ✅ 4 analysis lenses: `quant` / `sentiment` / `timeseries` / `forecast`
-- ✅ Collect-rate as the core Xiaohongshu signal
-- ✅ Compliance baseline (anonymize + rate-limit)
+- ✅ One-line API: `prism.analyze(...)` — fetch → store → analyze in a single call
+- ✅ `prism demo` CLI — a full insight report from bundled offline data, in seconds
+- ✅ Compliance baseline — salted-hash anonymization + rate limiting
+- ✅ macOS Chrome cookie auto-read (convenience layer; a plain `cookies.json` works too)
 
 ## Next
 
-- 🔜 **Douyin adapter** (`good first issue`) — the `a_bogus` signature is verified working, but
-  Douyin's web API also needs a real `msToken` + `webid` (multi-layer anti-scraping). A great
-  contribution; the signature reference is
-  [Evil0ctal/Douyin_TikTok_Download_API](https://github.com/Evil0ctal/Douyin_TikTok_Download_API)
-  (GPL — keep it as an optional user-side dependency, not in Prism core).
-- 🔜 **One-line API**: `prism.analyze(...)` wrapping cookie → fetch → store → analyze.
-- 🔜 **`pip install prism-insights`** on PyPI.
-- 🔜 **Killer demo**: a `prism demo` CLI that prints a full insight report from offline data
-  in seconds.
-- 🔜 Test coverage to 80%+ on `store` / `compliance` / `analysis`, with a coverage badge.
+- 🔜 **`pip install prism-insights`** on PyPI
+- 🔜 **Export**: CSV / JSON / Markdown reports out of the box
+- 🔜 **Peak detection** in the time-series lens — spot content breaking out early
+- 🔜 Test coverage to 80%+ on `store` / `compliance` / `analysis`, with a coverage badge
 
 ## Help wanted
 
 **New platform adapters are the highest-leverage contribution** — each one unlocks the entire
-analysis stack for free. Bilibili, Weibo, Kuaishou are all good candidates. Start from
-`framework/adapters/xhs.py` as the reference and see [CONTRIBUTING.md](./CONTRIBUTING.md).
+analysis stack for free. Weibo, Zhihu and Xiaoyuzhou are all good candidates. Start from
+`framework/adapters/bilibili.py` (the simplest one — zero login, zero signing) as your
+reference, and see [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+> **Scope note.** Prism deliberately does **not** implement, ship or vendor anti-bot signature
+> bypasses. Adapters target publicly reachable endpoints only. If a platform requires
+> circumventing its protection mechanisms to reach the data, that is explicitly out of scope —
+> please don't send a PR for it.

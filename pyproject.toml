@@ -1,6 +1,6 @@
 [project]
 name = "prism-insights"
-version = "0.2.0"
+version = "0.3.0"
 description = "Prism — 平台无关的内容调研框架；一束数据进，多维洞察出。首发小红书 adapter。"
 readme = "README.md"
 requires-python = ">=3.9"

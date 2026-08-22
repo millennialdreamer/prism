@@ -1,17 +1,81 @@
-# 免责声明 (DISCLAIMER)
+# 免责声明 · Disclaimer
 
-本项目 **prism** 仅供**学习、研究、个人内容分析**用途。
+> 中文在前，English below.
 
-## 使用须知
-- 本工具用于分析公开的小红书内容数据，**不鼓励、不支持任何违反小红书服务条款 (ToS) 的行为**。
-- 使用者须自行遵守小红书平台规则、《中华人民共和国网络安全法》《个人信息保护法》及相关法律法规。
-- 抓取频率应保持克制（本项目内置慢速率限制 `compliance.RateLimiter`），不得用于大规模商业爬取。
-- 使用本工具产生的任何后果由使用者自行承担，项目作者不承担连带责任。
+---
 
-## 数据与隐私
-- 本工具**不存储、不传播**用户个人敏感信息：入库前对用户 ID 做不可逆哈希、丢弃昵称/头像/手机号/IP 等敏感字段（见 `compliance.py`）。
-- cookies、密钥等凭证**严禁**提交版本库（已在 `.gitignore` 拦截）。
-- 仅在本地分析，不上传任何第三方服务（AI 分析走本地 LLM）。
+## 中文
 
-## 开源协议
-代码以 MIT 协议开源，但**数据使用责任不随代码转移**——用工具的人自负其责。
+本项目 **Prism** 仅供 **学习、研究与个人内容分析** 使用。
+
+### 使用须知
+
+- 本项目**仅供学习和参考之用，禁止用于商业用途**。
+- 使用者应自行遵守目标平台（小红书 / B站 / 抖音 / 快手等）的服务条款与 `robots` 规则，以及
+  《中华人民共和国网络安全法》《数据安全法》《个人信息保护法》等相关法律法规。
+- 使用者须保持克制的访问频率（本项目内置 `compliance.RateLimiter` 慢速率限制），
+  **不得用于大规模爬取、商业采集或任何对目标平台造成负担的行为**。
+- 使用本项目产生的一切后果由使用者自行承担；**因使用本项目内容引起的任何法律责任，
+  本项目及作者不承担任何责任。**
+- 使用前请了解相关法律边界，可参考社区整理的
+  [中国爬虫违法违规案例](https://github.com/HiddenStrawberry/Crawler_Illegal_Cases_In_China)。
+
+### 技术边界（重要）
+
+- Prism 的定位是**分析层**：核心价值在于通用五表 schema 与跨平台分析能力。
+  数据来源可以是内置 adapter，也可以是任何外部导出（例如第三方采集器的 CSV / JSON）。
+- **Prism 不实现、不分发、不内置任何反爬签名绕过或安全保护机制突破手段。**
+  各 adapter 仅访问公开可达的接口。若某平台必须绕过其保护机制才能获取数据，
+  则明确不在本项目范围内。
+
+### 数据与隐私
+
+- 本项目**不存储、不传播**用户个人敏感信息：入库前对用户 ID 做加盐不可逆哈希，
+  并丢弃昵称 / 头像 / 手机号 / IP 等敏感字段（见 `compliance.py`）。
+- cookies、密钥等凭证**严禁**提交版本库（已在 `.gitignore` 中拦截）。
+- 所有分析在本地进行；AI 分析走用户自行配置的本地 LLM 端点，不上传任何第三方服务。
+
+### 开源协议
+
+代码以 MIT 协议开源，但 **数据使用的责任不随代码转移** —— 使用工具的人自负其责。
+
+---
+
+## English
+
+**Prism** is provided for **learning, research and personal content analysis only.**
+
+### Terms of use
+
+- This project is **for study and reference only. Commercial use is prohibited.**
+- Users are responsible for complying with the Terms of Service and `robots` rules of any target
+  platform, as well as all applicable laws in their jurisdiction (including, where relevant,
+  China's Cybersecurity Law, Data Security Law and PIPL).
+- Users must keep request rates modest (a slow-by-default `compliance.RateLimiter` is built in)
+  and **must not** use this project for large-scale scraping, commercial harvesting, or anything
+  that places a burden on the target platform.
+- **All consequences of use are the user's own. The project and its author accept no liability
+  whatsoever for any legal consequences arising from use of this code.**
+
+### Scope boundary (important)
+
+- Prism is an **analysis layer**. Its value is the universal 5-table schema and the
+  cross-platform analytics built on top of it. Data may come from the bundled adapters — or from
+  any external export (e.g. a CSV/JSON dump produced by a third-party crawler).
+- **Prism does not implement, vendor or ship any anti-bot signature bypass, nor any
+  circumvention of platform security measures.** Adapters target publicly reachable endpoints
+  only. If a platform requires circumventing its protections to obtain data, that is explicitly
+  out of scope.
+
+### Data & privacy
+
+- No personal sensitive data is stored or redistributed: user IDs are irreversibly salted-hashed
+  before storage, and nickname / avatar / phone / IP fields are dropped (see `compliance.py`).
+- Credentials (cookies, keys) must never be committed — `.gitignore` blocks them.
+- All analysis runs locally; LLM-based analysis uses a user-configured local endpoint and uploads
+  nothing to third parties.
+
+### License
+
+The code is MIT-licensed, but **responsibility for how the data is used does not transfer with
+the code** — it stays with whoever runs the tool.

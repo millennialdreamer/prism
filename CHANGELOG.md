@@ -2,6 +2,28 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.0] - 2026-08-22
+
+**平台覆盖翻倍**：新增抖音 / 快手 adapter（共四平台）+ 定位锐化为「分析层」+ 合规边界明确化。
+
+### 新增
+- **抖音 adapter**（`framework/adapters/douyin.py`）：走 App 端 feed 游客接口，零登录零扫码；支持赛道关键词过滤
+- **快手 adapter**（`framework/adapters/kuaishou.py`）
+- 两平台各自的字段映射配置 `config/{douyin,kuaishou}_selectors.yml`
+- **可扩展性铁证再次成立**：为小红书写的分析层（`collect_rate_ranking` 等）零改动跑在全部四个平台
+
+### 变更
+- **定位锐化**：从「内容调研框架」明确为 **采集器之上的分析层**（中英 README 同步）；数据可来自内置 adapter，也可来自任意外部导出
+- ROADMAP 全面重写（此前列为「待实现」的多数项其实已交付）
+- DISCLAIMER 升级：明确**禁止商用**、覆盖四平台、新增**技术边界声明**与法律参考
+
+### 移除
+- **移除抖音 a_bogus 签名相关代码**（含 CLI `--sign` 参数）。Prism 明确不实现、不分发任何反爬签名绕过手段。
+  该功能原本即默认关闭，且游客接口实测无需签名，移除后 adapter 功能不受影响。
+
+### 修复
+- 文档与代码一致性：METHODOLOGY 中尚未实现的分析维度（封面图 / 投流识别）明确标注为 Roadmap
+
 ## [0.2.0] - 2026-06-15
 
 **项目更名 Prism**（平台无关内容调研框架，小红书首发 adapter；原 xhs-research-skill）+ 端到端真数据跑通 + cookie 自动化 + 经写判分离二次 review 加固。

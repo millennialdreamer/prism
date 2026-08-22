@@ -44,7 +44,8 @@ ins.concentration("view_count")                # 集中度 HHI + 头腰尾分层
 |------|------|---------|------|
 | 小红书 xhs | 要 Chrome 登录态(如 Default profile，cookie 自动读) | 收藏率 collect/like | feed 列表只给赞，收藏须进详情页 |
 | B站 bilibili | **零登录零签名**，公开 API 直拿 | 收藏率 + **投币率**(独有) + 弹幕 | 最快上手 |
-| 抖音 douyin | — | — | adapter 待实现(abogus 签名已验证，需 msToken，见 ROADMAP `good first issue`) |
+| 抖音 douyin | **零登录**(App feed 游客接口) | 点赞/评论/收藏/分享 | 不做搜索(游客态被软墙)，走 feed 翻页 + 关键词筛选 |
+| 快手 kuaishou | **零登录** | 点赞/评论/播放 | 支持按视频 ID 定向抓取 |
 
 ## 合规铁律（自动，但要知道）
 

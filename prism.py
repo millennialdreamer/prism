@@ -40,14 +40,12 @@ def analyze(platform: str, *, limit: int = 20, db: str = "prism.db", **adapter_o
         raise ValueError(f"unknown platform '{platform}'; available: {list(_ADAPTERS)}")
     # 分离"构造参"与"抓取参": ids/category_keywords 进 fetch，其余进构造
     ctor_opts = {k: v for k, v in adapter_opts.items()
-                 if k not in ("ids", "category_keywords", "sign")}
+                 if k not in ("ids", "category_keywords")}
     fetch_opts: dict = {}
     if "ids" in adapter_opts:
         fetch_opts["ids"] = adapter_opts["ids"]
     if "category_keywords" in adapter_opts:
         ctor_opts["category_keywords"] = adapter_opts["category_keywords"]
-    if "sign" in adapter_opts:
-        ctor_opts["sign"] = adapter_opts["sign"]
     mod_path, cls_name, fetch_name = _ADAPTERS[platform]
     mod = __import__(mod_path, fromlist=[cls_name])
     adapter = getattr(mod, cls_name)(**ctor_opts)
@@ -138,9 +136,6 @@ def main(argv: list[str] | None = None) -> None:
     pa.add_argument("--ids", default=None, help="comma-separated video IDs for kuaishou seed mode")
     pa.add_argument("--cats", default=None,
                     help="comma-separated keywords to filter douyin feed (e.g. 火锅,探店)")
-    pa.add_argument("--sign", action="store_true",
-                    help="inject a_bogus signature into douyin feed URL (stability boost; "
-                         "visitor feed works without it)")
 
     args = p.parse_args(argv)
     if args.cmd == "demo":
@@ -156,8 +151,6 @@ def main(argv: list[str] | None = None) -> None:
             opts["category_keywords"] = [c.strip() for c in args.cats.split(",") if c.strip()]
         if args.ids:
             opts["ids"] = [i.strip() for i in args.ids.split(",") if i.strip()]
-        if args.sign:
-            opts["sign"] = True
         print(f"Fetching {args.platform} (limit={args.limit}) …\n")
         try:
             ins = analyze(args.platform, limit=args.limit, **opts)

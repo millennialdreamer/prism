@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![CI](https://github.com/millennialdreamer/prism/actions/workflows/ci.yml/badge.svg)](https://github.com/millennialdreamer/prism/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-20%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
 
 **Prism** is a platform-agnostic framework for **social-content research**. Point it at a
 platform and it turns raw posts into structured, comparable insight — engagement quant,
