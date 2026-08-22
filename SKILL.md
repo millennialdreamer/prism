@@ -55,6 +55,6 @@ ins.concentration("view_count")                # 集中度 HHI + 头腰尾分层
 
 ## 配置（平台改版时）
 
-字段映射全在 `config/{xhs,bilibili}_selectors.yml` —— 平台改版只改 yml，不动代码。
+字段映射全在 `framework/config/{xhs,bilibili,douyin,kuaishou}_selectors.yml` —— 平台改版只改 yml，不动代码。
 
 详见 `~/projects/prism/README.md`（英文）/ `README_zh.md`（中文）。

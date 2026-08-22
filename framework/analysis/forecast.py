@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-DB = Path(__file__).resolve().parent.parent.parent / "demo.db"
+DB = Path(__file__).resolve().parent.parent / "demo.db"
 
 
 def _linreg(xs: list[float], ys: list[float]):

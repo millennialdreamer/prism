@@ -139,7 +139,7 @@ def main(argv: list[str] | None = None) -> None:
 
     args = p.parse_args(argv)
     if args.cmd == "demo":
-        demo_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), "demo.db")
+        demo_db = os.path.join(os.path.dirname(os.path.abspath(__file__)), "framework", "demo.db")
         print("Prism demo · bundled anonymized data\n")
         ins = Insights(sqlite3.connect(demo_db), "xhs")
         _print_report(ins)

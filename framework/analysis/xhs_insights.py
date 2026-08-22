@@ -53,7 +53,7 @@ def topic_frequency(con, platform="xhs", top=10):
 
 
 if __name__ == "__main__":
-    db = Path(__file__).resolve().parent.parent.parent / "demo.db"
+    db = Path(__file__).resolve().parent.parent / "demo.db"
     con = sqlite3.connect(str(db))
     print("=== 小红书专精分析 (demo.db 演示) ===")
     print("\n① 收藏率排行 top5 (collect/like · 小红书核心):")

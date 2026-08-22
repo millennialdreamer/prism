@@ -29,7 +29,7 @@ DEMO_NOTES = [
 
 
 def main():
-    db = os.path.join(os.path.dirname(__file__), "..", "demo.db")
+    db = os.path.join(os.path.dirname(__file__), "..", "framework", "demo.db")
     if os.path.exists(db):
         os.remove(db)
     store = Store(db)

@@ -35,7 +35,7 @@ from framework.exceptions import AdapterFetchError
 
 PLATFORM = "douyin"
 
-_CFG_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "douyin_selectors.yml"
+_CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "douyin_selectors.yml"
 
 # 抖音 App 游客 UA（实测可用，无需登录）
 _UA = "com.ss.android.ugc.aweme/220001 (Linux; U; Android 11)"
@@ -50,7 +50,7 @@ def load_config(path: str | None = None) -> dict:
     except FileNotFoundError:
         raise FileNotFoundError(
             f"字段映射配置未找到: {p}\n"
-            f"请确保 config/douyin_selectors.yml 存在，或设 DOUYIN_SELECTORS_PATH。") from None
+            f"请确保 framework/config/douyin_selectors.yml 存在，或设 DOUYIN_SELECTORS_PATH。") from None
 
 
 _CFG = load_config()

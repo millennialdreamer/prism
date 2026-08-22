@@ -11,7 +11,7 @@
   │     └─ 产出: Entity / Item / Metric / Text 契约对象
   │
   ├─ [抓取层] XHSAdapter._fetch_html (指数退避 + cookie 失效检测) / fetch_note_by_url
-  │     └─ 字段映射来自 config/xhs_selectors.yml
+  │     └─ 字段映射来自 framework/config/xhs_selectors.yml
   │
   └─ [存储层] Store.upsert_entity / upsert_item / add_metric / add_text / add_feature
         └─ 写入 SQLite 五表
@@ -48,7 +48,7 @@
 | `framework/schema.sql` | 五表 DDL | entities/items/metrics/texts/features |
 | `framework/store.py` | 统一落库 | `Store`(`upsert_*`/`add_*`) |
 | `framework/adapters/xhs.py` | 小红书解析+抓取 | 解析纯函数 `parse_initial_state`/`extract_note`/`note_to_records` + `XHSAdapter` |
-| `config/xhs_selectors.yml` | 字段映射(抗改版) | regex / note 路径 / metrics 映射 |
+| `framework/config/*.yml` | 字段映射(抗改版) | regex / note 路径 / metrics 映射 |
 | `framework/analysis/xhs_insights.py` | 五表专精分析 | `collect_rate_ranking`/`note_type_compare`/`topic_frequency` |
 
 ## 四、设计原则

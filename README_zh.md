@@ -22,7 +22,7 @@
 - 🗄️ **通用五表 schema**：`entities`(博主) / `items`(笔记) / `metrics`(赞藏评长表) / `texts`(评论·正文) / `features`(AI 分析)，跨平台可对比
 - 📊 **分析**：定量 `quant` / 情感 `sentiment`(走本地 LLM，可配置 OpenAI 兼容端点) / 时序 `timeseries` / 预测 `forecast`(线性回归回测)
 - 🎯 **小红书专精**：⭐ **收藏率为核心指标**(非点赞) / 封面图分析 / 话题标签时效 / 图文 vs 视频
-- ⚙️ **配置化抗改版**：字段映射外置 `config/xhs_selectors.yml`，小红书改版**只改 yml 不改代码**
+- ⚙️ **配置化抗改版**：字段映射外置 `framework/config/*.yml`，小红书改版**只改 yml 不改代码**
 - 🛡️ **合规脱敏**：用户 ID 加盐 HMAC 哈希 + 丢敏感字段 + 速率限制防封
 
 ---

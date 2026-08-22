@@ -31,7 +31,7 @@ from framework.exceptions import AdapterFetchError
 
 PLATFORM = "bilibili"
 
-_CFG_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "bilibili_selectors.yml"
+_CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "bilibili_selectors.yml"
 _UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 _API = "https://api.bilibili.com"
@@ -45,7 +45,7 @@ def load_config(path: str | None = None) -> dict:
             return yaml.safe_load(f)
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"字段映射配置未找到: {p}\n请确保 config/bilibili_selectors.yml 存在，或设 BILI_SELECTORS_PATH。") from None
+            f"字段映射配置未找到: {p}\n请确保 framework/config/bilibili_selectors.yml 存在，或设 BILI_SELECTORS_PATH。") from None
 
 
 _CFG = load_config()

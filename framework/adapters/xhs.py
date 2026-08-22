@@ -34,7 +34,7 @@ from framework.exceptions import AdapterFetchError
 
 PLATFORM = "xhs"
 
-_CFG_PATH = Path(__file__).resolve().parent.parent.parent / "config" / "xhs_selectors.yml"
+_CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "xhs_selectors.yml"
 
 
 def load_config(path=None) -> dict:
@@ -47,7 +47,7 @@ def load_config(path=None) -> dict:
     except FileNotFoundError:
         raise FileNotFoundError(
             f"字段映射配置未找到: {p}\n"
-            f"请确保 config/xhs_selectors.yml 存在，或设环境变量 XHS_SELECTORS_PATH 指向它。") from None
+            f"请确保 framework/config/xhs_selectors.yml 存在，或设环境变量 XHS_SELECTORS_PATH 指向它。") from None
 
 
 _CFG = load_config()

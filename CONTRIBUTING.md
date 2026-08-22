@@ -14,7 +14,7 @@ pytest tests/        # 离线测试，不需 cookies/网络
 1. 在 `framework/adapters/` 新建文件（如 `douyin.py`），继承 `framework/adapter.py` 的 `SourceAdapter`，实现两个方法：
    - `fetch_entity(seed: dict) -> tuple[Entity, list[Metric]]` —— 拉账号 profile + 指标
    - `fetch_items(entity_id: str, limit=20) -> Iterator[tuple[Item, list[Metric]]]` —— 拉内容 + 指标
-2. **字段映射写进 `config/*.yml`，别硬编码** —— `framework/adapters/xhs.py` + `config/xhs_selectors.yml` 是范例
+2. **字段映射写进 `framework/config/*.yml`，别硬编码** —— `framework/adapters/xhs.py` + `config/xhs_selectors.yml` 是范例
 3. **用户数据必须过 `compliance.scrub_user` 脱敏**（加盐哈希 ID + 丢敏感字段）
 4. 参考 xhs.py 的**分层**：
    - **解析层（纯函数）**：原始数据 → 契约对象，无网络 I/O，易 mock 单测
@@ -29,7 +29,7 @@ pytest tests/        # 离线测试，不需 cookies/网络
 ## 提 PR 前检查清单
 
 - [ ] `pytest tests/` 全部通过
-- [ ] 新平台配了 `config/*.yml` 字段映射文件
+- [ ] 新平台配了 `framework/config/*.yml` 字段映射文件
 - [ ] 所有用户数据输出经过 `compliance.scrub_user`
 - [ ] 未夹带 cookies / .env / 真实数据
 - [ ] 代码经过至少一次 review（写判分离）
