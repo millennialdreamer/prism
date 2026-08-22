@@ -229,7 +229,8 @@ def feature_model_fit(con, platform="youtube") -> dict:
     sd[sd == 0] = 1
     A = np.column_stack([np.ones(len(X)), (X - mu) / sd])
     beta, *_ = np.linalg.lstsq(A, y, rcond=None)
-    importance = sorted(zip(FEATURE_NAMES, beta[1:].tolist()), key=lambda t: abs(t[1]), reverse=True)
+    importance = sorted(zip(FEATURE_NAMES, beta[1:].tolist(), strict=True),
+                        key=lambda t: abs(t[1]), reverse=True)
     return {"beta": beta.tolist(), "mu": mu.tolist(), "sd": sd.tolist(),
             "names": FEATURE_NAMES, "r2": round(float(_r2(y, A @ beta)), 3),
             "importance": importance}

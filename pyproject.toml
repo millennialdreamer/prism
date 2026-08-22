@@ -4,7 +4,7 @@ version = "0.3.0"
 description = "The analysis layer for social content — one schema across Xiaohongshu, Bilibili, Douyin and Kuaishou. Ranks by save-rate, not likes."
 keywords = ["social-media", "content-analysis", "xiaohongshu", "bilibili", "douyin", "kuaishou", "analytics", "data-analysis", "rednote"]
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "millennialdreamer" }]
 classifiers = [
@@ -12,7 +12,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -51,7 +50,7 @@ framework = ["schema.sql", "demo.db", "config/*.yml"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 # pycodestyle / pyflakes / isort / bugbear / pyupgrade
@@ -59,7 +58,6 @@ select = ["E", "F", "I", "B", "UP"]
 ignore = ["E501"]   # 行长由格式化处理，不报错
 
 [tool.mypy]
-python_version = "3.10"
 ignore_missing_imports = true   # 第三方无类型 stub 时不报错
 warn_redundant_casts = true
 warn_unused_ignores = true
