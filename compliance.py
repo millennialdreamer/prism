@@ -12,8 +12,10 @@ import hashlib
 import hmac
 import os
 import random
+import secrets
 import threading
 import time
+import warnings
 from datetime import date
 
 from framework.exceptions import RateLimitError
@@ -23,9 +25,8 @@ _salt_env = os.environ.get("XHS_ANON_SALT")
 if _salt_env:
     _SALT = _salt_env.encode()
 else:
-    import secrets as _secrets, warnings as _warnings
-    _SALT = _secrets.token_bytes(32)
-    _warnings.warn("未设置 XHS_ANON_SALT，本次运行使用随机盐——脱敏仍不可逆，但跨运行 anon_id 不一致(去重会失效)。生产环境请设置固定 salt。", stacklevel=2)
+    _SALT = secrets.token_bytes(32)
+    warnings.warn("未设置 XHS_ANON_SALT，本次运行使用随机盐——脱敏仍不可逆，但跨运行 anon_id 不一致(去重会失效)。生产环境请设置固定 salt。", stacklevel=2)
 
 # 仅对【用户对象】脱敏的敏感字段。
 # ⚠️ 笔记内容字段(title/desc/tags/content)是分析核心，绝不列入。

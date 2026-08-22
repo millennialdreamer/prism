@@ -107,8 +107,9 @@ class KuaishouAdapter(SourceAdapter):
             "User-Agent": _UA,
             "Content-Type": "application/json",
             "Referer": "https://www.kuaishou.com/search/video",
-            "Cookie": self.cookies,
         }
+        if self.cookies:
+            headers["Cookie"] = self.cookies
         # 快手 web graphql visionSearchWeb 标准 query
         query = (
             "query visionSearchWeb($keyword: String, $page: Int, $pageSize: Int) {"
@@ -193,7 +194,7 @@ class KuaishouAdapter(SourceAdapter):
                 req = urllib.request.Request(
                     url, headers={"User-Agent": _UA, "Referer": "https://www.kuaishou.com/"})
                 html = urllib.request.urlopen(req, timeout=15, context=ctx).read().decode("utf-8", "ignore")
-            except Exception as e:
+            except Exception:
                 ent = Entity(PLATFORM, f"err_{vid}", "author", status="error")
                 it = Item(PLATFORM, vid, f"err_{vid}", "video", status="error")
                 out.append((ent, it, [], []))
