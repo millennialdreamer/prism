@@ -56,4 +56,3 @@ examples/fetch_detail_batch.py
 examples/fetch_search_pw.py
 examples/dashboard_*
 examples/backups/
-.github/workflows/
