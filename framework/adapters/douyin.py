@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """
-douyin.py — 抖音 (Douyin) 数据源适配器
+douyin.py — Douyin source adapter
 
-把抖音视频翻译成通用契约 Entity/Item/Metric/Text。
+Translates Douyin videos into the canonical Entity/Item/Metric/Text contracts.
 
-⚠️ 真实性说明（已实测，2026-07）：
-- 抖音 **web 端关键词搜索** 服务端强制登录（status_code 2483），非账号层手段无法绕过。
-- 抖音 **App 端 feed** 游客态可用：`aweme.snssdk.com/aweme/v1/feed/` 返回 status=0 + 真实视频。
-  → 本适配器使用此路径，零登录零扫码。
-- 抖音 App 端 **关键词搜索** 游客态被"软墙"拦截（status=0 但空结果），故不提供搜索，改用
-  feed 翻页 + 关键词筛选（category 过滤），足够反推美食赛道内容规律。
+⚠️ Empirical notes (tested 2026-07):
+- Douyin **web keyword search** enforces login server-side (status_code 2483);
+  no account-layer workaround exists.
+- Douyin **App feed** works unauthenticated: `aweme.snssdk.com/aweme/v1/feed/`
+  returns status=0 with real videos. This adapter uses that path — no login, no QR scan.
+- Douyin App **keyword search** is soft-blocked for guests (status=0 but empty results).
+  Instead, this adapter uses feed pagination + keyword filtering (category filter),
+  which is sufficient to infer content patterns within a niche.
 
-设计：
-- 解析层 (aweme_to_records) = 纯函数，不碰网络（可 mock 测）。
-- 抓取层 (fetch_feed) 调抖音 App feed 游客接口（游客态直接可用，无需任何签名绕过）。
-- 所有用户对象入库前过 compliance.scrub_user 脱敏。
+Design:
+- Parse layer (aweme_to_records) = pure function, no network I/O (mockable).
+- Fetch layer (fetch_feed) calls the Douyin App feed unauthenticated endpoint (no signing required).
+- All user objects are anonymized via compliance.scrub_user before storage.
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ PLATFORM = "douyin"
 
 _CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "douyin_selectors.yml"
 
-# 抖音 App 游客 UA（实测可用，无需登录）
+# Douyin App guest UA (confirmed working, no login required)
 _UA = "com.ss.android.ugc.aweme/220001 (Linux; U; Android 11)"
 _BASE = "https://aweme.snssdk.com/aweme/v1/feed/"
 
@@ -49,13 +51,13 @@ def load_config(path: str | None = None) -> dict:
             return yaml.safe_load(f)
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"字段映射配置未找到: {p}\n"
-            f"请确保 framework/config/douyin_selectors.yml 存在，或设 DOUYIN_SELECTORS_PATH。") from None
+            f"Field-mapping config not found: {p}\n"
+            f"Ensure framework/config/douyin_selectors.yml exists, or set DOUYIN_SELECTORS_PATH.") from None
 
 
 _CFG = load_config()
 
-# 可选的赛道关键词过滤示例（此处为美食类）; 空列表=不过滤全量
+# Optional category keyword filter (food niche example below); empty list = no filter
 _FOOD_KW = ["吃", "美食", "火锅", "菜", "探店", "餐", "菜市", "小吃", "店",
             "烧烤", "串", "麻辣", "川", "辣", "夜市", "大排档", "做饭", "教程"]
 
@@ -67,12 +69,12 @@ def _match_category(desc: str, keywords: list[str]) -> bool:
 
 
 # ============================================================
-# 解析层 — 纯函数, 不碰网络 (可 mock 测)
+# Parse layer — pure functions, no network I/O (mockable)
 # ============================================================
 
 def aweme_to_records(a: dict, segment: str = "", category: str = "",
                      cfg: dict | None = None) -> tuple[Entity, Item, list[Metric], list[Text]]:
-    """抖音 aweme dict → (Entity 作者, Item 视频, [Metric] 赞评转藏, [Text] 标题/文案)。已脱敏。"""
+    """Douyin aweme dict → (Entity author, Item video, [Metric] likes/comments/shares/saves, [Text] caption). Anonymized."""
     cfg = cfg or _CFG
     author_raw = a.get("author", {}) or {}
     clean_user = compliance.scrub_user({
@@ -89,7 +91,7 @@ def aweme_to_records(a: dict, segment: str = "", category: str = "",
         segment=segment, category=category,
         profile={k: clean_user[k] for k in ("fans", "follows") if k in clean_user})
 
-    # 视频类型: 1=普通视频, 2=图集, 根据 video 字段判断
+    # Video type: 1=regular video, 2=image carousel; determined from the video field
     vid_obj = a.get("video", {}) or {}
     is_image = bool(a.get("images")) or a.get("aweme_type") == 68
     item_type = "image" if is_image else "video"
@@ -118,24 +120,25 @@ def aweme_to_records(a: dict, segment: str = "", category: str = "",
 
 
 # ============================================================
-# 抓取层 — 抖音 App feed 游客接口 (零登录)
+# Fetch layer — Douyin App feed, unauthenticated endpoint (no login)
 # ============================================================
 
 class DouyinAdapter(SourceAdapter):
     platform = PLATFORM
-    capabilities = {"items"}   # feed 游客态可用
+    capabilities = {"items"}   # feed works in guest/unauthenticated mode
 
     def __init__(self, rate_limiter=None, category_keywords: list[str] | None = None,
                  cookies: str | None = None):
-        """category_keywords: 非空则只保留命中关键词的视频(按赛道过滤)。
-        cookies: 登录态 Cookie 字符串(由 chrome_cookies.cookie_str 提供)，注入后走登录态
-                 feed —— 返回更稳定更多(解决游客态空返回)。为空则保持游客态零登录。"""
+        """category_keywords: when set, only videos matching at least one keyword are kept (niche filter).
+        cookies: authenticated session cookie string (from chrome_cookies.cookie_str). When provided,
+                 requests use an authenticated session — more stable and higher yield (fixes guest empty returns).
+                 When omitted, falls back to unauthenticated guest mode."""
         self.rl = rate_limiter or compliance.RateLimiter()
         self.cat_kw = category_keywords if category_keywords is not None else _FOOD_KW
         self.cookies = cookies
 
     def _build_url(self, max_cursor: int, count: int = 20) -> str:
-        # 登录态追加 is_login=1(抖音据此返回个性化+更全的 feed)
+        # Append is_login=1 for authenticated sessions (Douyin uses this to return personalized, fuller feed)
         params = (f"device_platform=android&version_name=22.0.0&channel=googleplay"
                   f"&app_name=aweme&max_cursor={max_cursor}&count={count}"
                   f"&feed_style=1&touchscreen=1")
@@ -149,7 +152,7 @@ class DouyinAdapter(SourceAdapter):
         ctx.verify_mode = ssl.CERT_NONE
         last_err = None
         headers = {"User-Agent": _UA, "Passport-SDK-Version": "11"}
-        if self.cookies:                      # 登录态: 注入 Cookie header
+        if self.cookies:                      # authenticated session: inject Cookie header
             headers["Cookie"] = self.cookies
         for attempt in range(retries):
             self.rl.wait()
@@ -158,20 +161,20 @@ class DouyinAdapter(SourceAdapter):
                 raw = urllib.request.urlopen(req, timeout=15, context=ctx).read().decode("utf-8", "ignore")
                 data = json.loads(raw)
                 if data.get("status_code", 0) not in (0, None):
-                    raise AdapterFetchError(f"抖音 feed status_code={data.get('status_code')}")
+                    raise AdapterFetchError(f"Douyin feed status_code={data.get('status_code')}")
                 return data
             except RuntimeError:
                 raise
             except Exception as e:                       # noqa: BLE001
                 last_err = e
                 time.sleep(2 ** attempt)
-        raise AdapterFetchError(f"抖音 feed 抓取失败(重试 {retries} 次): {last_err}")
+        raise AdapterFetchError(f"Douyin feed fetch failed after {retries} retries: {last_err}")
 
     def fetch_feed(self, segment: str = "", category: str = "", limit: int = 40,
                    max_pages: int = 30) -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
-        """抓抖音 App feed 游客态 → 按关键词筛选美食类 → 落库用 records 列表。
+        """Fetch Douyin App feed (unauthenticated) → keyword-filter by niche → return records list.
 
-        limit: 目标记录数(命中关键词后)。max_pages: 最多翻几页防失控。
+        limit: target record count (post keyword filter). max_pages: page cap to prevent runaway fetching.
         """
         out: list[tuple[Entity, Item, list[Metric], list[Text]]] = []
         seen: set[str] = set()
@@ -205,20 +208,21 @@ class DouyinAdapter(SourceAdapter):
             time.sleep(random.uniform(0.5, 1.5))
         return out[:limit]
 
-    # 实体批量抓取 — 抖音游客无可靠 up 主列表接口，标注未实现
+    # Entity batch fetch — no reliable creator-list endpoint in guest mode; marked not implemented
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:
-        raise NotImplementedError("抖音 up 主批量抓取需签名+登录态，游客态未实现 (good first issue)")
+        raise NotImplementedError("Douyin creator batch fetch requires signing + authenticated session; guest mode not implemented (good first issue)")
 
     def fetch_items(self, entity_id: str, limit: int = 20) -> Iterator[tuple[Item, list[Metric]]]:
-        raise NotImplementedError("抖音 up 主投稿列表游客态未实现 (good first issue)")
+        raise NotImplementedError("Douyin creator video list not available in guest mode (good first issue)")
 
     def fetch_by_ids(self, ids: list[str], segment: str = "", category: str = "") \
             -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
-        """单条视频详情(收藏/评论/分享完整 statistics) → 落库 records。
+        """Fetch individual video details (full statistics: saves/comments/shares) → records.
 
-        接口: aweme/v1/aweme/detail/ (单条 aweme_detail)。
-        ⚠️ 游客态该接口通常被软墙(空返回)，需登录态 cookies 才能稳定拿到完整指标；
-        故在 cookies 注入前提下调用(构造器传 cookies)。解析复用 aweme_to_records。
+        Endpoint: aweme/v1/aweme/detail/ (single aweme_detail).
+        ⚠️ This endpoint is typically soft-blocked for guest sessions (empty response);
+        requires authenticated cookies for reliable full-metric retrieval.
+        Pass cookies via the constructor. Parsing reuses aweme_to_records.
         """
         out: list[tuple[Entity, Item, list[Metric], list[Text]]] = []
         for vid in ids:
@@ -229,12 +233,12 @@ class DouyinAdapter(SourceAdapter):
                 data = self._fetch_json(url)
                 a = data.get("aweme_detail")
                 if not a:
-                    print(f"[douyin] detail 空返回(可能需登录态): {vid}")
+                    print(f"[douyin] detail empty response (may require authenticated session): {vid}")
                     continue
                 out.append(aweme_to_records(a, segment, category))
             except AdapterFetchError:
                 raise
-            except Exception as e:                       # noqa: BLE001 单条失败跳过
-                print(f"[douyin] detail 失败 {vid}: {e}")
+            except Exception as e:                       # noqa: BLE001 per-video failure — skip
+                print(f"[douyin] detail failed {vid}: {e}")
                 continue
         return out

@@ -1,4 +1,4 @@
-# Prism · 棱镜
+# Prism
 
 > **One content stream in, multidimensional insights out.**
 

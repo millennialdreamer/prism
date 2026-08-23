@@ -1,5 +1,5 @@
-"""离线单元测试 — 不依赖 cookie/网络, mock 数据测解析映射 + 合规。
-跑法: pytest tests/  或  python3 -m pytest tests/
+"""Offline unit tests — no cookies or network required. Tests parser mapping and compliance using mock data.
+Usage: pytest tests/  or  python3 -m pytest tests/
 """
 import os
 import sys
@@ -25,7 +25,7 @@ def test_num_units():
 
 
 def test_extract_picks_current_note():
-    """noteDetailMap 含推荐笔记时, 用 currentNoteId 取对当前笔记。"""
+    """When noteDetailMap contains recommended notes, currentNoteId correctly selects the current note."""
     state = {"note": {"currentNoteId": "target", "noteDetailMap": {
         "rec": {"note": {"noteId": "rec"}}, "target": {"note": {"noteId": "target"}}}}}
     assert xhs.extract_note(state)["noteId"] == "target"
@@ -36,15 +36,15 @@ def test_note_to_records_desensitize_and_metrics():
             "interactInfo": {"collectedCount": "3456", "likedCount": "1.2万"},
             "desc": "正文 #美食[话题]#"}
     e, it, mets, txts = xhs.note_to_records(note)
-    assert e.entity_id.startswith("xhs_")               # 脱敏 anon_id
-    assert "张三" not in str(e.profile)                  # 昵称不泄漏
+    assert e.entity_id.startswith("xhs_")               # anonymized anon_id
+    assert "张三" not in str(e.profile)                  # nickname must not leak
     md = {m.metric_name: m.metric_value for m in mets}
-    assert md["collect_count"] == 3456 and md["like_count"] == 12000   # 收藏一级指标
-    assert "#美食" in txts[0].content and "[话题]" not in txts[0].content  # 话题清理
+    assert md["collect_count"] == 3456 and md["like_count"] == 12000   # saves as primary signal
+    assert "#美食" in txts[0].content and "[话题]" not in txts[0].content  # topic bracket stripped
 
 
 def test_note_to_records_robust_empty():
-    """空/异常 note 不崩。"""
+    """Empty / malformed note must not raise."""
     e, it, mets, txts = xhs.note_to_records({"tagList": [None, "x"], "imageList": [None]})
     assert it.meta["tags"] == [] and it.meta["cover"] is None
 
@@ -64,7 +64,7 @@ def test_ratelimiter_daily_cap():
 
 
 def test_config_driven():
-    """改 config 字段映射即生效, 不改代码。"""
+    """Changing the config field mapping takes effect without touching code."""
     note = {"noteId": "a", "interactInfo": {"collectedCount": "10"}}
     custom = dict(xhs._CFG)
     custom["metrics"] = {"fav": "collectedCount"}

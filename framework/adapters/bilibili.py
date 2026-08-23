@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """
-bilibili.py — B站 (Bilibili) 数据源适配器
+bilibili.py — Bilibili source adapter
 
-把 B站视频翻译成通用契约 Entity/Item/Metric/Text，证明「换平台只写一个 adapter」：
-五表 schema、store、四维分析、collect_rate 全部复用，本文件只做「B站 API → 契约」的翻译。
+Translates Bilibili videos into the canonical Entity/Item/Metric/Text contracts,
+demonstrating that "adding a platform means writing one adapter":
+the 5-table schema, store, four-dimensional analysis, and collect_rate all reuse unchanged;
+this file only handles the Bilibili API → contract translation.
 
-B站优势: 多数 web API 零签名零登录 (公开数据直拿)，无小红书/抖音的反爬负担。
+Bilibili advantage: most web APIs require no signing and no login (public data, direct access),
+with none of the anti-scraping overhead of Xiaohongshu or Douyin.
 
-B站专精信号:
-- collect_count (favorite): 收藏，同小红书的长尾价值信号
-- ⭐ coin_count: 投币，B站独有 —— 用户花硬币的强认可，比点赞稀缺
-- danmaku_count: 弹幕，B站独有的实时互动密度
+Bilibili-specific signals:
+- collect_count (favorite): saves — same long-tail value signal as Xiaohongshu
+- ⭐ coin_count: coins — Bilibili-exclusive; users spend a finite resource, making it a stronger
+  endorsement signal than likes
+- danmaku_count: danmaku (bullet comments) — Bilibili-exclusive real-time engagement density
 
-⚠️ 解析层 (video_to_records) = 纯函数，可 mock 测试；抓取层 (fetch_*) 调 B站公开 API。
+⚠️ Parse layer (video_to_records) = pure function, mockable; fetch layer (fetch_*) calls Bilibili's public APIs.
 """
 from __future__ import annotations
 
@@ -38,25 +42,25 @@ _API = "https://api.bilibili.com"
 
 
 def load_config(path: str | None = None) -> dict:
-    """读字段映射配置。B站改版只改 config/bilibili_selectors.yml，不动本文件。"""
+    """Load field-mapping config. On Bilibili schema changes, only config/bilibili_selectors.yml needs updating."""
     p = path or os.environ.get("BILI_SELECTORS_PATH") or _CFG_PATH
     try:
         with open(p, encoding="utf-8") as f:
             return yaml.safe_load(f)
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"字段映射配置未找到: {p}\n请确保 framework/config/bilibili_selectors.yml 存在，或设 BILI_SELECTORS_PATH。") from None
+            f"Field-mapping config not found: {p}\nEnsure framework/config/bilibili_selectors.yml exists, or set BILI_SELECTORS_PATH.") from None
 
 
 _CFG = load_config()
 
 
 # ============================================================
-# 解析层 — 纯函数, 不碰网络 (可 mock 测)
+# Parse layer — pure functions, no network I/O (mockable)
 # ============================================================
 
 def video_to_records(v: dict, segment: str = "", category: str = "", cfg: dict | None = None):
-    """B站视频 dict → (Entity up主, Item 视频, [Metric] 播放/赞/币/藏/分享/评论/弹幕, [Text] 简介)。已脱敏。"""
+    """Bilibili video dict → (Entity creator, Item video, [Metric] views/likes/coins/saves/shares/comments/danmaku, [Text] description). Anonymized."""
     cfg = cfg or _CFG
     owner = v.get("owner", {}) or {}
     clean_user = compliance.scrub_user({"user_id": owner.get("mid"), "name": owner.get("name")})
@@ -76,7 +80,7 @@ def video_to_records(v: dict, segment: str = "", category: str = "", cfg: dict |
         segment=segment, category=category,
         meta={"cover": v.get("pic"), "tname": v.get("tname"), "duration": v.get("duration")})
 
-    # B站指标: 收藏/投币(独有)/弹幕(独有) 都是一级信号，映射来自 config
+    # Bilibili metrics: saves / coins (exclusive) / danmaku (exclusive) are all first-class signals; mapping from config
     metrics = []
     for mname, key in cfg["metrics"].items():
         val = stat.get(key)
@@ -92,12 +96,12 @@ def video_to_records(v: dict, segment: str = "", category: str = "", cfg: dict |
 
 
 # ============================================================
-# 抓取层 — 调 B站公开 API (零签名零登录)
+# Fetch layer — Bilibili public APIs (no signing, no login)
 # ============================================================
 
 class BilibiliAdapter(SourceAdapter):
     platform = PLATFORM
-    capabilities = {"items"}            # 热门/单视频；up主主页(fetch_items)待 wbi 签名
+    capabilities = {"items"}            # popular feed / single video; creator profile (fetch_items) pending wbi signing
 
     def __init__(self, rate_limiter=None):
         self.rl = rate_limiter or compliance.RateLimiter()
@@ -114,31 +118,31 @@ class BilibiliAdapter(SourceAdapter):
                     url, headers={"User-Agent": _UA, "Referer": "https://www.bilibili.com/"})
                 raw = urllib.request.urlopen(req, timeout=15, context=ctx).read().decode("utf-8", "ignore")
                 data = json.loads(raw)
-                if data.get("code") not in (0, None):     # B站 code!=0 = 失败(如 -412 风控)
-                    raise AdapterFetchError(f"B站 API code={data.get('code')}: {data.get('message')}")
+                if data.get("code") not in (0, None):     # Bilibili: code != 0 means failure (e.g. -412 rate-limit)
+                    raise AdapterFetchError(f"Bilibili API code={data.get('code')}: {data.get('message')}")
                 return data
             except RuntimeError:
                 raise
-            except Exception as e:                          # noqa: BLE001 网络抖动重试
+            except Exception as e:                          # noqa: BLE001 transient network error, retry
                 last_err = e
                 time.sleep(2 ** attempt)
-        raise AdapterFetchError(f"B站抓取失败(重试 {retries} 次): {last_err}")
+        raise AdapterFetchError(f"Bilibili fetch failed after {retries} retries: {last_err}")
 
     def fetch_popular(self, segment: str = "", category: str = "", limit: int = 20):
-        """抓 B站热门视频(零签名零登录) → [(Entity, Item, [Metric], [Text]), ...]。"""
+        """Fetch Bilibili popular videos (no signing, no login) → [(Entity, Item, [Metric], [Text]), ...]."""
         data = self._fetch_json(f"{_API}/x/web-interface/popular?ps={min(limit, 50)}&pn=1")
         vids = (data.get("data") or {}).get("list", [])[:limit]
         return [video_to_records(v, segment, category) for v in vids]
 
     def fetch_video(self, bvid: str, segment: str = "", category: str = ""):
-        """抓单个视频(view API, 零签名) → records。"""
+        """Fetch a single video (view API, no signing required) → records."""
         data = self._fetch_json(f"{_API}/x/web-interface/view?bvid={bvid}")
         v = data.get("data")
         return video_to_records(v, segment, category) if v else None
 
-    # up主主页批量 — 待实现
+    # Creator profile batch fetch — pending wbi signing implementation
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:
-        raise NotImplementedError("up主主页待 wbi 签名实现")
+        raise NotImplementedError("Creator profile fetch pending wbi signing implementation")
 
     def fetch_items(self, entity_id: str, limit: int = 20):
-        raise NotImplementedError("up主投稿列表待 wbi 签名实现")
+        raise NotImplementedError("Creator video list pending wbi signing implementation")

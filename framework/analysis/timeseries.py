@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 """
-timeseries.py — 时序分析 lens (第四维「时间」的分析工具)
+timeseries.py — Time-series analysis lens (the "time" dimension)
 
-第四维 = 时间。前三维 (数据 / 分析 / 决策) 都是"在 T 时刻切一刀"的快照;
-本 lens 把快照连成电影: 增长曲线 / 增速排行 / 拐点检测。
+The time dimension is the fourth axis. The first three dimensions (data / analysis / decisions)
+are snapshots at a single moment T. This lens chains snapshots into a film: growth curves,
+growth-rate leaderboards, and inflection detection.
 
-⭐ 地基早埋好伏笔: metrics 长表的 captured_at 就是时间轴。每次重采 append 一行新
-   captured_at, 同一 (ref_id, metric_name) 多行 = 时间序列。无需改 schema。
+⭐ The foundation was laid early: captured_at in the metrics table is the time axis.
+   Each re-scrape appends a new row with a new captured_at; multiple rows per
+   (ref_id, metric_name) form a time series. No schema changes needed.
 
-诚实边界 (反"虚假完成"): 要产出真实时序洞察, 必须积累 ≥2 个时间点的快照。
-   snapshot_count() 先诊断够不够; 不够时如实说"机制就绪但数据不足", 不假装能算。
+Honest boundary (against "fake completion"): real time-series insights require ≥2 snapshot
+   timestamps per object. snapshot_count() diagnoses readiness first; if data is insufficient,
+   it says so explicitly — it does not pretend to compute.
 
-用法: 作为通用库 import — 函数走通用五表, 被 xhs 分析/用户脚本调用。
+Usage: import as a library — functions operate on the 5-table schema, called by xhs analysis
+       and user scripts.
 """
 from __future__ import annotations
 
@@ -21,8 +25,9 @@ DB = Path(__file__).resolve().parent.parent.parent / "demo.db"
 
 
 def snapshot_count(con, platform, metric="subs", scope="entity") -> dict:
-    """诊断: 多少对象有 ≥2 快照(可算时序) + 数据时间跨度。
-    注意: 看的是"几个对象能算增长", 不是全局时间戳去重 (各对象采集时间不同会灌水)。"""
+    """Diagnose: how many objects have ≥2 snapshots (enough for time-series) and the data time span.
+    Note: counts objects that can have growth computed — not a global timestamp dedup
+    (different objects are collected at different times, so dedup would inflate the count)."""
     objs = con.execute(
         "SELECT COUNT(*) FROM (SELECT ref_id FROM metrics "
         "WHERE platform=? AND scope=? AND metric_name=? "
@@ -36,7 +41,7 @@ def snapshot_count(con, platform, metric="subs", scope="entity") -> dict:
 
 
 def series(con, platform, scope, ref_id, metric) -> list[tuple[str, float]]:
-    """取某对象某指标的完整时间序列 [(captured_at, value), ...] 按时间排序。"""
+    """Fetch the full time series for one object and metric: [(captured_at, value), ...] ordered by time."""
     return con.execute(
         "SELECT captured_at, metric_value FROM metrics "
         "WHERE platform=? AND scope=? AND ref_id=? AND metric_name=? "
@@ -44,7 +49,7 @@ def series(con, platform, scope, ref_id, metric) -> list[tuple[str, float]]:
 
 
 def growth(con, platform, scope, ref_id, metric) -> dict | None:
-    """首末两快照的增长 (绝对 + 相对)。需 ≥2 快照, 否则 None。"""
+    """Growth between the first and last snapshot (absolute + relative). Requires ≥2 snapshots; returns None otherwise."""
     rows = series(con, platform, scope, ref_id, metric)
     if len(rows) < 2:
         return None
@@ -56,7 +61,7 @@ def growth(con, platform, scope, ref_id, metric) -> dict | None:
 
 
 def growth_leaderboard(con, platform, scope, metric, top=10) -> list[dict]:
-    """增速排行: 在有 ≥2 快照的对象里, 按相对增长排序。"""
+    """Growth-rate leaderboard: rank objects with ≥2 snapshots by relative growth."""
     ids = [r[0] for r in con.execute(
         "SELECT ref_id FROM metrics WHERE platform=? AND scope=? AND metric_name=? "
         "GROUP BY ref_id HAVING COUNT(DISTINCT captured_at) >= 2",
@@ -70,7 +75,7 @@ def growth_leaderboard(con, platform, scope, metric, top=10) -> list[dict]:
 
 
 def inflection(values: list[float]) -> int | None:
-    """简单拐点检测: 一阶差分符号翻转的位置 (涨转跌或跌转涨)。需 ≥3 点。"""
+    """Simple inflection detection: index where the first-difference changes sign (growth-to-decline or vice versa). Requires ≥3 points."""
     if len(values) < 3:
         return None
     diffs = [values[i + 1] - values[i] for i in range(len(values) - 1)]

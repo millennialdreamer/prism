@@ -1,16 +1,16 @@
-# 抖音 (Douyin) 字段映射配置 — App feed 游客接口 → 统一指标名
-# 抓取方式: aweme.snssdk.com/aweme/v1/feed/ (App 游客态，零登录零签名)
-# 注意: web 关键词搜索被服务端强登(2483)，故用 feed 翻页 + 关键词筛选
+# Douyin field mapping — App feed guest endpoint -> canonical metric names
+# Source: aweme.snssdk.com/aweme/v1/feed/ (App guest mode, no login, no signing)
+# Note: web keyword search forces login server-side (status 2483), so we page the feed and filter by keyword
 
-# statistics 对象字段名 → 统一指标名
+# statistics object fields -> canonical metric names
 metrics:
-  view_count: play_count          # 播放
-  like_count: digg_count          # 点赞
-  comment_count: comment_count    # 评论
-  share_count: share_count        # 分享
-  collect_count: collect_count    # 收藏 (核心长尾信号)
+  view_count: play_count          # plays
+  like_count: digg_count          # likes
+  comment_count: comment_count    # comments
+  share_count: share_count        # shares
+  collect_count: collect_count    # saves (the long-tail signal that matters)
 
-# aweme 内字段名
+# fields inside the aweme object
 aweme_fields:
   id_key: aweme_id
   desc_key: desc

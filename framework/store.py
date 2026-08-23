@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-store.py — 通用落库层
+store.py — Universal persistence layer
 
-把 adapter.py 的数据契约 (Entity/Item/Metric/Text) 写进 schema.sql 的通用表。
-所有平台共用这一套写入逻辑：adapter 负责"翻译"，store 负责"落地"。
+Writes the data contracts from adapter.py (Entity / Item / Metric / Text) into
+the tables defined in schema.sql. All platforms share this write path: adapters
+translate, store persists.
 
-- 实体/条目：INSERT OR REPLACE (主键 platform+id，重采覆盖)
-- 指标/文本/特征：追加 (带时间戳，天然支持多快照/多条)
+- Entities / items:  INSERT OR REPLACE (primary key is platform+id; re-fetch overwrites)
+- Metrics / texts / features:  append-only (timestamped, enabling multiple snapshots)
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ class Store:
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
 
-    # ---- 实体 / 条目：覆盖式 ----
+    # ---- entities / items: upsert ----
 
     def upsert_entity(self, e: Entity, captured_at: str | None = None) -> None:
         self.con.execute(
@@ -55,11 +56,11 @@ class Store:
              captured_at or now_iso()),
         )
 
-    # ---- 指标 / 文本：追加式 (带时间戳) ----
+    # ---- metrics / texts: append (timestamped) ----
 
     def add_metric(self, m: Metric, captured_at: str | None = None) -> None:
         if m.metric_value is None:
-            return  # 拿不到的指标不落空行
+            return  # skip metrics that could not be retrieved rather than inserting null rows
         self.con.execute(
             """INSERT INTO metrics
                (platform, scope, ref_id, metric_name, metric_value, captured_at)
@@ -93,7 +94,7 @@ class Store:
              json.dumps(feature, ensure_ascii=False), source, now_iso()),
         )
 
-    # ---- 工具 ----
+    # ---- utilities ----
 
     def counts(self) -> dict[str, int]:
         out = {}

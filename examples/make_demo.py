@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
-make_demo.py — 生成脱敏 demo 数据库
+make_demo.py — Generate an anonymized demo database
 
-让人 clone 仓库后**无需 cookie、无需抓取**即可跑通分析链路 (评审要求的"5分钟跑通")。
-数据全为虚构脱敏假数据, 走真实 adapter→store 管道, 落进 demo.db。
+Lets anyone clone the repo and run the full analysis pipeline **without cookies or scraping**
+(the "5-minute-to-run" requirement for reviewers).
+All data is synthetic and anonymized; it flows through the real adapter→store pipeline into demo.db.
 
-跑法: python3 examples/make_demo.py  →  生成 demo.db (可提交, 已在 .gitignore 白名单)
+Usage: python3 examples/make_demo.py  →  generates demo.db (safe to commit; already in .gitignore allowlist)
 """
 import os
 import sys
@@ -14,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from framework.adapters.xhs import note_to_records  # noqa: E402
 from framework.store import Store  # noqa: E402
 
-# 虚构假笔记 (模拟小红书 note 结构, 纯假数据)
+# Synthetic notes (mirroring Xiaohongshu note structure, entirely fake data)
 DEMO_NOTES = [
     {"noteId": f"demo{i:02d}", "type": ["image", "video"][i % 2],
      "title": f"示例笔记 {i} · 干货分享", "desc": f"正文内容 {i} #美食[话题]# #探店[话题]#",
@@ -40,14 +41,14 @@ def main():
         store.add_metrics(mets)
         for t in txts:
             store.add_text(t)
-    print("✓ demo.db 生成:", store.counts())
-    # 顺带演示: 收藏率最高的笔记 (小红书核心信号)
+    print("✓ demo.db generated:", store.counts())
+    # Quick demo: top notes by collect-rate (RED's core signal)
     rows = store.con.execute("""
         SELECT lk.ref_id, ck.metric_value*1.0/lk.metric_value AS collect_per_like
         FROM metrics lk JOIN metrics ck ON lk.ref_id=ck.ref_id
         WHERE lk.metric_name='like_count' AND ck.metric_name='collect_count'
         ORDER BY collect_per_like DESC LIMIT 3""").fetchall()
-    print("  收藏/点赞比 top3:", [(r[0], round(r[1], 2)) for r in rows])
+    print("  collect-rate (saves/likes) top3:", [(r[0], round(r[1], 2)) for r in rows])
     store.close()
 
 

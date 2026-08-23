@@ -1,60 +1,60 @@
-# 架构文档 (ARCHITECTURE)
+# Architecture
 
-## 一、数据流
+## 1. Data flow
 
 ```
-小红书帖子页 HTML
+Xiaohongshu post HTML
   │
-  ├─ [解析层 · 纯函数] parse_initial_state → extract_note → note_to_records
-  │     ├─ 提取: 笔记ID/类型/标签/封面 + 指标(赞/收藏/评论/分享)
-  │     ├─ 脱敏: compliance.scrub_user (加盐 HMAC 哈希用户ID + 丢敏感字段)
-  │     └─ 产出: Entity / Item / Metric / Text 契约对象
+  ├─ [Parse layer · pure functions] parse_initial_state → extract_note → note_to_records
+  │     ├─ Extracts: note ID / type / tags / cover + metrics (likes / saves / comments / shares)
+  │     ├─ Anonymizes: compliance.scrub_user (salted HMAC on user ID + drops sensitive fields)
+  │     └─ Produces: Entity / Item / Metric / Text contract objects
   │
-  ├─ [抓取层] XHSAdapter._fetch_html (指数退避 + cookie 失效检测) / fetch_note_by_url
-  │     └─ 字段映射来自 framework/config/xhs_selectors.yml
+  ├─ [Fetch layer] XHSAdapter._fetch_html (exponential backoff + cookie expiry detection) / fetch_note_by_url
+  │     └─ Field mappings from framework/config/xhs_selectors.yml
   │
-  └─ [存储层] Store.upsert_entity / upsert_item / add_metric / add_text / add_feature
-        └─ 写入 SQLite 五表
+  └─ [Store layer] Store.upsert_entity / upsert_item / add_metric / add_text / add_feature
+        └─ Writes to SQLite universal 5-table schema
 
-  [分析层] framework/analysis/xhs_insights.py  ← 读五表
+  [Analysis layer] framework/analysis/xhs_insights.py  ← reads the 5 tables
         collect_rate_ranking / note_type_compare / topic_frequency
 ```
 
-## 二、五表 ER（字段对照 `framework/schema.sql`）
+## 2. Universal 5-table schema (see `framework/schema.sql` for full DDL)
 
-### entities（博主）
-`platform` · `entity_id` · `entity_type`(author) · `name` · `segment` · `category` · `profile_json`(平台特定) · `status` · `captured_at`　**PK=(platform, entity_id)**
+### entities (creators)
+`platform` · `entity_id` · `entity_type` (author) · `name` · `segment` · `category` · `profile_json` (platform-specific) · `status` · `captured_at`　**PK=(platform, entity_id)**
 
-### items（笔记）
-`platform` · `item_id` · `entity_id`(→entities) · `item_type`(note) · `title` · `url` · `published_at` · `segment` · `category` · `meta_json`(note_type/cover/tags) · `status` · `captured_at`　**PK=(platform, item_id)**
+### items (posts)
+`platform` · `item_id` · `entity_id` (→entities) · `item_type` (note) · `title` · `url` · `published_at` · `segment` · `category` · `meta_json` (note_type / cover / tags) · `status` · `captured_at`　**PK=(platform, item_id)**
 
-### metrics（长表，支持时序）
-`id` · `platform` · `scope`(**entity / item**) · `ref_id` · `metric_name`(**like_count / collect_count / comment_count / share_count**) · `metric_value` · `captured_at`
+### metrics (long table, supports time series)
+`id` · `platform` · `scope` (**entity / item**) · `ref_id` · `metric_name` (**like_count / collect_count / comment_count / share_count**) · `metric_value` · `captured_at`
 
-### texts（评论·描述）
-`id` · `platform` · `scope` · `ref_id` · `text_type`(comment / desc) · `author`(已哈希) · `content` · `lang` · `extra_json` · `captured_at`
+### texts (comments and descriptions)
+`id` · `platform` · `scope` · `ref_id` · `text_type` (comment / desc) · `author` (hashed) · `content` · `lang` · `extra_json` · `captured_at`
 
-### features（AI 分析结果）
+### features (AI analysis results)
 `id` · `platform` · `scope` · `ref_id` · `feature_set` · `feature_json` · `source` · `analyzed_at`
 
-**关系**：entities 1──N items；items 1──N metrics/texts/features；metrics 也可挂 entity（scope=entity，如博主订阅数）。
+**Relationships**: entities 1──N items; items 1──N metrics / texts / features; metrics can also attach to entities (scope=entity, e.g. creator subscriber count).
 
-## 三、模块职责
+## 3. Module responsibilities
 
-| 文件 | 职责 | 关键类/函数 |
-|------|------|-----------|
-| `compliance.py` | 脱敏 + 流控 | `scrub_user` / `RateLimiter`(退避·日上限·跨天重置·线程锁) |
-| `framework/adapter.py` | 数据契约 + 适配器抽象 | dataclass `Entity/Item/Metric/Text` + `SourceAdapter`(`fetch_entity`/`fetch_items`) |
-| `framework/schema.sql` | 五表 DDL | entities/items/metrics/texts/features |
-| `framework/store.py` | 统一落库 | `Store`(`upsert_*`/`add_*`) |
-| `framework/adapters/xhs.py` | 小红书解析+抓取 | 解析纯函数 `parse_initial_state`/`extract_note`/`note_to_records` + `XHSAdapter` |
-| `framework/config/*.yml` | 字段映射(抗改版) | regex / note 路径 / metrics 映射 |
-| `framework/analysis/xhs_insights.py` | 五表专精分析 | `collect_rate_ranking`/`note_type_compare`/`topic_frequency` |
+| File | Responsibility | Key classes / functions |
+|------|---------------|------------------------|
+| `compliance.py` | Anonymization + rate control | `scrub_user` / `RateLimiter` (backoff · daily cap · cross-day reset · thread lock) |
+| `framework/adapter.py` | Data contracts + adapter abstraction | dataclasses `Entity / Item / Metric / Text` + `SourceAdapter` (`fetch_entity` / `fetch_items`) |
+| `framework/schema.sql` | 5-table DDL | entities / items / metrics / texts / features |
+| `framework/store.py` | Unified persistence | `Store` (`upsert_*` / `add_*`) |
+| `framework/adapters/xhs.py` | Xiaohongshu parse + fetch | Pure-function parse layer: `parse_initial_state` / `extract_note` / `note_to_records` + `XHSAdapter` |
+| `framework/config/*.yml` | Field mappings (survives platform changes) | regex / note paths / metrics mappings |
+| `framework/analysis/xhs_insights.py` | Targeted analysis over the 5 tables | `collect_rate_ranking` / `note_type_compare` / `topic_frequency` |
 
-## 四、设计原则
+## 4. Design principles
 
-- **翻译-落地-分析分离**：adapter 翻译平台数据→契约，store 统一落地，analysis 只碰通用五表（跨平台复用）。
-- **解析与抓取解耦**：解析为纯函数（无网络 I/O），可 mock 单测。
-- **配置化抗改版**：字段映射全在 `xhs_selectors.yml`，改版只改配置。
-- **收藏率为核心信号**：小红书内容价值靠收藏衡量（区别于点赞）。
-- **合规脱敏优先**：用户 ID 加盐哈希、丢敏感字段；RateLimiter 限速防封。
+- **Translate-store-analyze separation**: adapters translate platform data into contracts; the store writes them; the analysis layer only touches the universal 5-table schema and is fully reusable across platforms.
+- **Parse and fetch decoupled**: the parse layer is pure functions with no network I/O, making it straightforward to unit-test with mocks.
+- **Config-driven against platform changes**: all field mappings live in `xhs_selectors.yml`; a platform redesign only requires updating the config file.
+- **Collect-rate as the primary signal**: on Xiaohongshu, saves measure content value more accurately than likes.
+- **Compliance first**: user IDs are salted and hashed; sensitive fields are dropped before storage; `RateLimiter` enforces rate limits to prevent bans.

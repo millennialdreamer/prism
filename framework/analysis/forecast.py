@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """
-forecast.py — 预测引擎 (时间维度从"描述过去"进到"预测未来")
+forecast.py — Prediction engine (moving from "describing the past" to "predicting the future")
 
-是 timeseries.py(描述性) 的预测层。方法论查证 2026, 用学术成熟方法, 不自己编:
+Builds on top of timeseries.py (descriptive). Methods are validated against 2026 literature;
+no home-grown models — only academically established approaches:
 
-  1. Szabo-Huberman (2010, CACM): 早期 log(播放) 与最终 log(播放) 高度线性相关,
-     用线性回归从早期预测最终值。YouTube 需追踪 ~10 天才够准。
-  2. Gompertz/Logistic 增长曲线: 拟合 S 形发展轨迹外推饱和值。
-     ⚠️ 学术警告: 未到平台期的数据拟合饱和值不可靠。
+  1. Szabo-Huberman (2010, CACM): early log(views) correlates strongly with final log(views).
+     Linear regression from early snapshots predicts final view count.
+     YouTube data requires ~10 days of tracking for reliable estimates.
+  2. Gompertz / Logistic growth curves: fit S-shaped trajectories and extrapolate the saturation value.
+     ⚠️ Academic caveat: fitting a saturation value on data that hasn't plateaued is unreliable.
 
-⭐ 诚实边界 (反"虚假完成" — 预测不是算命):
-  - 每个预测带 R² + 数据充分性检查, 不够就返回 insufficient/low-confidence。
-  - Szabo-Huberman 需"早期+后期"配对训练集 (≥30 才标 reliable)。
-  - data_readiness() 先体检: 当前数据够不够做预测, 不够如实说。
+⭐ Honest boundaries (against "fake completion" — prediction is not fortune-telling):
+  - Every prediction includes R² and a data-sufficiency check; returns insufficient/low-confidence
+    when data is inadequate.
+  - Szabo-Huberman requires paired (early, final) training samples (n≥30 to be marked reliable).
+  - data_readiness() runs a health check first: reports honestly whether current data is enough.
 
-用法: 作为通用库 import — 函数走通用五表, 被 xhs 分析/用户脚本调用。
+Usage: import as a library — functions operate on the 5-table schema, called by xhs analysis
+       and user scripts.
 """
 from __future__ import annotations
 
@@ -30,7 +34,7 @@ DB = Path(__file__).resolve().parent.parent / "demo.db"
 
 
 def _linreg(xs: list[float], ys: list[float]):
-    """最小二乘线性回归 y = a*x + b, 返回 (a, b, r2)。纯 python 闭式解。"""
+    """Ordinary least-squares linear regression y = a*x + b. Returns (a, b, r2). Pure Python closed-form solution."""
     n = len(xs)
     mx, my = sum(xs) / n, sum(ys) / n
     sxx = sum((x - mx) ** 2 for x in xs)
@@ -45,16 +49,16 @@ def _linreg(xs: list[float], ys: list[float]):
 
 
 # ============================================================
-# Szabo-Huberman: 早期播放 → 最终播放 (log-linear)
+# Szabo-Huberman: early views → final views (log-linear)
 # ============================================================
 
 def szabo_huberman_fit(pairs: list[tuple[float, float]]) -> dict:
-    """用 (早期播放, 最终播放) 配对拟合 log-linear 模型。
-    reliable: 仅当 n≥30 且 r2≥0.7 才算可信 (否则结果仅供参考)。"""
+    """Fit a log-linear model from (early_views, final_views) pairs.
+    reliable: only marked True when n≥30 and r2≥0.7 — otherwise treat as indicative only."""
     pairs = [(e, fin) for e, fin in pairs if e > 0 and fin > 0]
     if len(pairs) < 3:
         return {"error": "insufficient_data", "n": len(pairs),
-                "note": "需 ≥3 配对拟合, ≥30 才可靠"}
+                "note": "requires ≥3 pairs to fit, ≥30 for reliable estimates"}
     xs = [math.log(e) for e, _ in pairs]
     ys = [math.log(fin) for _, fin in pairs]
     a, b, r2 = _linreg(xs, ys)
@@ -63,38 +67,39 @@ def szabo_huberman_fit(pairs: list[tuple[float, float]]) -> dict:
 
 
 def szabo_huberman_predict(model: dict, early_views: float) -> dict:
-    """用拟合模型从早期播放预测最终播放。"""
+    """Predict final view count from early views using a fitted Szabo-Huberman model."""
     if "a" not in model or early_views <= 0:
         return {"error": "bad_model_or_input"}
     pred = math.exp(model["a"] * math.log(early_views) + model["b"])
     return {"early": early_views, "predicted_final": round(pred),
-            "confidence": "high" if model.get("reliable") else "low(数据不足,仅参考)",
+            "confidence": "high" if model.get("reliable") else "low(insufficient data, indicative only)",
             "model_r2": round(model["r2"], 3), "model_n": model["n"]}
 
 
 # ============================================================
-# 增长曲线 (发展曲线): Gompertz / Logistic
-# 需单对象 ≥4 个时间点。非线性拟合需 scipy.optimize.curve_fit;
-# 此处先给曲线函数 + 占位, 真拟合等数据积累后接 scipy (诚实: 不假装已实现拟合)。
+# Growth curves: Gompertz / Logistic
+# Requires ≥4 time points per object. Non-linear fitting needs scipy.optimize.curve_fit.
+# Curve functions and stubs provided here; full fitting will be wired to scipy once
+# enough data accumulates. (Honest: not pretending fitting is already implemented.)
 # ============================================================
 
 def gompertz(t: float, asymptote: float, b: float, c: float) -> float:
-    """Gompertz: y = asymptote * exp(-b * exp(-c*t)) (病毒式内容前期快后期饱和)。"""
+    """Gompertz: y = asymptote * exp(-b * exp(-c*t))  (fast early growth, late saturation — typical of viral content)."""
     return asymptote * math.exp(-b * math.exp(-c * t))
 
 
 def logistic(t: float, asymptote: float, k: float, t0: float) -> float:
-    """Logistic: y = asymptote / (1 + exp(-k*(t-t0))) (对称 S 曲线)。"""
+    """Logistic: y = asymptote / (1 + exp(-k*(t-t0)))  (symmetric S-curve)."""
     return asymptote / (1 + math.exp(-k * (t - t0)))
 
 
 # ============================================================
-# 数据体检: 当前数据够不够做预测
+# Data readiness: is the current data sufficient for prediction?
 # ============================================================
 
 def data_readiness(con, platform="youtube") -> dict:
-    """诚实体检: 报告做预测的数据是否充分。"""
-    # 有多少视频有 ≥2 个 view_count 快照 (纵向轨迹)
+    """Honest health check: reports whether the data is sufficient for prediction."""
+    # Count how many videos have ≥2 view_count snapshots (longitudinal trajectory)
     multi = con.execute(
         "SELECT COUNT(*) FROM (SELECT ref_id FROM metrics WHERE platform=? "
         "AND scope='item' AND metric_name='view_count' "
@@ -105,21 +110,22 @@ def data_readiness(con, platform="youtube") -> dict:
     return {
         "videos_with_trajectory": multi,
         "time_span": f"{(span[0] or '?')[:10]} → {(span[1] or '?')[:10]}",
-        "szabo_huberman_ready": multi >= 30,          # 配对训练集够吗
-        "curve_fit_ready": False,                      # 需单视频≥4点, 现在最多2点
-        "verdict": ("可做初步预测" if multi >= 30 else
-                    f"数据不足 (仅 {multi} 个视频有≥2快照, 需≥30; 曲线拟合需单视频≥4点)"),
+        "szabo_huberman_ready": multi >= 30,          # enough paired training samples?
+        "curve_fit_ready": False,                      # needs ≥4 points per video; currently at most 2
+        "verdict": ("ready for initial prediction" if multi >= 30 else
+                    f"insufficient data ({multi} videos with ≥2 snapshots; need ≥30; curve fitting needs ≥4 points per video)"),
     }
 
 
 # ============================================================
-# 特征预测模型 (横截面: 发布时特征 → 最终播放)
-# backtesting 验证 holdout R²≈0.55。不需时序数据, 用现有全样本即训练。
-# 回答"发这种视频大概能到什么量级", 不是单视频时序轨迹。
+# Feature prediction model (cross-sectional: publish-time features → final view count)
+# Backtest validates holdout R²≈0.55. No time-series data needed — trains on the full
+# existing sample. Answers "what order of magnitude can this video reach?" not a
+# per-video trajectory forecast.
 # ============================================================
 
-_SEGS = ['zh', 'ko', 'ja', 'es']                              # en 为基准
-_CATS = ['official', 'spicy', 'geo', 'repost', 'conspiracy']  # serious 为基准
+_SEGS = ['zh', 'ko', 'ja', 'es']                              # 'en' is the baseline
+_CATS = ['official', 'spicy', 'geo', 'repost', 'conspiracy']  # 'serious' is the baseline
 FEATURE_NAMES = (['log_dur', 'log_subs', 'log_age', 'title_len', 'has_num', 'has_q', 'has_excl']
                  + ['lang_' + s for s in _SEGS] + ['cat_' + c for c in _CATS] + ['recency'])
 
@@ -133,7 +139,7 @@ def _feature_vector(dur, subs, age, title, seg, cat, recency=0.5):
 
 
 def _embed_titles(titles):
-    """取标题 embedding + 持久化 PCA 投影到 20 维 (消融验证 +0.05)。需本地 LLM 服务 + title_pca.npz。"""
+    """Fetch title embeddings and project to 20 dims via a persisted PCA transform (ablation-validated +0.05 R²). Requires a local LLM service and title_pca.npz."""
     import urllib.request
     model = os.environ.get("PRISM_LLM_PRIMARY", "primary-model")
     out = []
@@ -150,8 +156,9 @@ def _embed_titles(titles):
 
 
 def build_feature_matrix(con, platform="youtube", today=None, with_embedding=False):
-    """从 DB 构造 (X, y, item_ids)。y=log(view_count)。含相对话题时效 (同 category 发布
-    时机百分位);with_embedding=True 追加标题语义 20 维 (需本地 LLM 服务 + title_pca.npz)。"""
+    """Build (X, y, item_ids) from the DB. y = log(view_count). Includes relative topic
+    recency (publish-time percentile within the same category). with_embedding=True appends
+    20 title-semantic dims (requires a local LLM service and title_pca.npz)."""
     import bisect
     from collections import defaultdict
     today = today or datetime.now()
@@ -182,7 +189,7 @@ def build_feature_matrix(con, platform="youtube", today=None, with_embedding=Fal
     X, y, ids, titles = [], [], [], []
     for item_id, title, dur, subs, age, seg, cat, views in parsed:
         arr = cat_ages[cat]
-        rec = bisect.bisect_left(arr, age) / max(1, len(arr) - 1)   # 相对话题时效
+        rec = bisect.bisect_left(arr, age) / max(1, len(arr) - 1)   # relative topic recency (percentile)
         X.append(_feature_vector(dur, subs, age, title, seg, cat, rec))
         y.append(math.log(views))
         ids.append(item_id)
@@ -198,8 +205,10 @@ def _r2(yt, yp):
 
 
 def feature_backtest(con, platform="youtube", k=5, seed=42, with_embedding=False) -> dict:
-    """K折交叉验证回测。⭐ 报 holdout R² (不是 train), 防自欺。overfit_gap 越小越稳。
-    默认含话题时效 (R²≈0.58);with_embedding=True 加标题语义 → R²≈0.63 (需本地 LLM 服务)。"""
+    """K-fold cross-validation backtest. ⭐ Reports holdout R² (not train R²) — do not fool yourself.
+    Smaller overfit_gap means more stable generalization.
+    Default (with topic recency): R²≈0.58. with_embedding=True adds title semantics → R²≈0.63
+    (requires a local LLM service)."""
     X, y, _ = build_feature_matrix(con, platform, with_embedding=with_embedding)
     if len(y) < k * 10:
         return {"error": "insufficient_data", "n": len(y)}
@@ -223,7 +232,8 @@ def feature_backtest(con, platform="youtube", k=5, seed=42, with_embedding=False
 
 
 def feature_model_fit(con, platform="youtube") -> dict:
-    """全样本拟合, 返回模型 dict 供 feature_predict 用 (含标准化系数 = 特征重要性)。"""
+    """Fit on the full sample. Returns a model dict for use with feature_predict,
+    including standardized coefficients (= feature importance)."""
     X, y, _ = build_feature_matrix(con, platform)
     mu, sd = X.mean(0), X.std(0)
     sd[sd == 0] = 1
@@ -237,10 +247,10 @@ def feature_model_fit(con, platform="youtube") -> dict:
 
 
 def feature_predict(model, dur, subs, age, title, seg, cat) -> dict:
-    """用拟合模型预测单视频最终播放 (发布时特征 → 预测 view)。"""
+    """Predict final view count for a single video using the fitted model (publish-time features → predicted views)."""
     f = np.array(_feature_vector(dur, subs, age, title, seg, cat), float)
     fs = (f - np.array(model["mu"])) / np.array(model["sd"])
     log_pred = model["beta"][0] + float(np.dot(model["beta"][1:], fs))
     return {"predicted_views": round(math.exp(log_pred)),
-            "confidence": "模型 holdout 级 R²≈0.55 (剩余靠内容/运气)",
-            "note": "横截面量级预测, 非精确值"}
+            "confidence": "model holdout R²≈0.55 (the rest depends on content quality and luck)",
+            "note": "cross-sectional order-of-magnitude estimate, not a precise value"}

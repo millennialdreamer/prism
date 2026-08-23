@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-test_xhs_cookies.py — cookie 解密边界 + fetch_feed 异常传播 (回归测试)
+test_xhs_cookies.py — cookie decryption edge cases + fetch_feed exception propagation (regression tests)
 
-全离线: 不碰 Keychain / 网络 / 真实 Chrome profile。
+Fully offline: does not touch Keychain, network, or a real Chrome profile.
 """
 import pytest
 
@@ -11,31 +11,31 @@ from framework.adapters.xhs import XHSAdapter
 
 
 def test_decrypt_empty_ciphertext_no_indexerror():
-    """空密文 / 只剩 'v10' 前缀 → 返回 '' 而非 IndexError。
+    """Empty ciphertext / bare 'v10' prefix → returns '' instead of raising IndexError.
 
-    修复前: enc=b'v10' 去前缀后为空, AES 解密得 b'', dec[-1] 触发 IndexError。
+    Before fix: enc=b'v10' stripped to empty, AES decrypt yields b'', dec[-1] raises IndexError.
     """
-    key = b"0" * 16                     # 任意 16 字节 AES-128 key
+    key = b"0" * 16                     # any 16-byte AES-128 key
     assert chrome_cookies._decrypt(b"", key) == ""
     assert chrome_cookies._decrypt(b"v10", key) == ""
 
 
 def test_fetch_feed_reraises_fatal_runtimeerror():
-    """详情抓取抛 RuntimeError(每日上限/cookie失效) 必须向上传播，不被 except 静默吞掉。
+    """RuntimeError from detail fetch (daily rate limit / cookie expired) must propagate — not be silently swallowed.
 
-    修复前: fetch_feed 的 `except Exception: continue` 会吞掉 RateLimiter 的致命
-    RuntimeError, 撞限后静默返回残缺数据。
+    Before fix: fetch_feed's `except Exception: continue` swallowed RateLimiter's fatal
+    RuntimeError, silently returning incomplete data after hitting the limit.
     """
-    ad = XHSAdapter.__new__(XHSAdapter)     # 跳过 __init__, 不碰真实 cookies
+    ad = XHSAdapter.__new__(XHSAdapter)     # skip __init__ so we never touch real cookies
 
     feed_html = ('window.__INITIAL_STATE__ = '
                  '{"feed":{"feeds":[{"id":"abc","xsecToken":"t","noteCard":{"type":"normal"}}]}}'
                  '</script>')
 
     def fake_fetch(url, **kw):
-        if url.endswith("explore"):         # feed 列表页正常返回
+        if url.endswith("explore"):         # feed list page returns normally
             return feed_html
-        raise RuntimeError("已达每日抓取上限，防封停止")   # 详情页模拟撞限
+        raise RuntimeError("daily scraping limit reached, stopping to avoid ban")   # simulate hitting limit on detail page
 
     ad._fetch_html = fake_fetch
     with pytest.raises(RuntimeError):
@@ -43,7 +43,7 @@ def test_fetch_feed_reraises_fatal_runtimeerror():
 
 
 def test_fetch_feed_skips_single_network_error():
-    """单条详情普通网络异常(非 RuntimeError) → 跳过不中断整批，返回成功的部分。"""
+    """A plain network error on one detail page (non-RuntimeError) → skip that item, continue the batch, return successful results."""
     ad = XHSAdapter.__new__(XHSAdapter)
     feed_html = ('window.__INITIAL_STATE__ = '
                  '{"feed":{"feeds":['
@@ -54,7 +54,7 @@ def test_fetch_feed_skips_single_network_error():
     def fake_fetch(url, **kw):
         if url.endswith("explore"):
             return feed_html
-        raise ConnectionError("网络抖动")   # 普通异常, 应被跳过
+        raise ConnectionError("network blip")   # plain exception — should be skipped
 
     ad._fetch_html = fake_fetch
-    assert ad.fetch_feed(limit=3) == []     # 两条都失败但不抛, 返回空列表
+    assert ad.fetch_feed(limit=3) == []     # both items fail but no exception; empty list returned

@@ -33,12 +33,12 @@ def analyze(platform: str, *, limit: int = 20, db: str = "prism.db", **adapter_o
 
     platform     : 'xhs' | 'bilibili' | 'douyin' | 'kuaishou'.
     adapter_opts : forwarded to the adapter constructor / fetch method.
-                   douyin → category_keywords=[...] (美食筛选用)
-                   kuaishou → ids=[vid,...] (种子 ID 模式; 游客发现被硬墙)
+                   douyin → category_keywords=[...] (filter the feed by keyword)
+                   kuaishou → ids=[vid,...] (seed-ID mode; guest discovery is blocked)
     """
     if platform not in _ADAPTERS:
         raise ValueError(f"unknown platform '{platform}'; available: {list(_ADAPTERS)}")
-    # 分离"构造参"与"抓取参": ids/category_keywords 进 fetch，其余进构造
+    # Split constructor kwargs from fetch kwargs: ids/category_keywords go to fetch; the rest to the constructor
     ctor_opts = {k: v for k, v in adapter_opts.items()
                  if k not in ("ids", "category_keywords")}
     fetch_opts: dict = {}
@@ -65,7 +65,7 @@ def analyze(platform: str, *, limit: int = 20, db: str = "prism.db", **adapter_o
             store.add_text(t)
         n += 1
     store.close()
-    print(f"  → 入库 {n} 条（{platform}）")
+    print(f"  → stored {n} items ({platform})")
     return Insights(sqlite3.connect(db), platform)
 
 
@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> None:
     pa.add_argument("--profile", default=None, help="Chrome profile for cookie auto-read (xhs)")
     pa.add_argument("--ids", default=None, help="comma-separated video IDs for kuaishou seed mode")
     pa.add_argument("--cats", default=None,
-                    help="comma-separated keywords to filter douyin feed (e.g. 火锅,探店)")
+                    help="comma-separated keywords to filter the douyin feed. Keywords are matched against Chinese captions, e.g. 火锅,探店 (hotpot, food review)")
 
     args = p.parse_args(argv)
     if args.cmd == "demo":
@@ -155,7 +155,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             ins = analyze(args.platform, limit=args.limit, **opts)
         except Exception as e:
-            print(f"✗ {args.platform} 抓取失败: {e}")
+            print(f"✗ {args.platform} fetch failed: {e}")
             return
         _print_report(ins)
         ins.close()

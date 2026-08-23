@@ -1,35 +1,35 @@
-# 贡献指南 (CONTRIBUTING)
+# Contributing
 
-感谢关注 prism！本指南帮你快速上手，尤其是**添加新平台适配器**。
+Thanks for your interest in Prism! This guide covers the essentials, with a focus on **adding a new platform adapter** — the primary extension point.
 
-## 开发环境
+## Development setup
 
 ```bash
 pip install -e ".[forecast,dev]"
-pytest tests/        # 离线测试，不需 cookies/网络
+pytest tests/        # offline tests — no cookies or network required
 ```
 
-## 加新平台 adapter（核心扩展点）
+## Adding a new platform adapter
 
-1. 在 `framework/adapters/` 新建文件（如 `douyin.py`），继承 `framework/adapter.py` 的 `SourceAdapter`，实现两个方法：
-   - `fetch_entity(seed: dict) -> tuple[Entity, list[Metric]]` —— 拉账号 profile + 指标
-   - `fetch_items(entity_id: str, limit=20) -> Iterator[tuple[Item, list[Metric]]]` —— 拉内容 + 指标
-2. **字段映射写进 `framework/config/*.yml`，别硬编码** —— `framework/adapters/xhs.py` + `config/xhs_selectors.yml` 是范例
-3. **用户数据必须过 `compliance.scrub_user` 脱敏**（加盐哈希 ID + 丢敏感字段）
-4. 参考 xhs.py 的**分层**：
-   - **解析层（纯函数）**：原始数据 → 契约对象，无网络 I/O，易 mock 单测
-   - **抓取层**：网络请求 + 指数退避 + cookie 失效检测 + 速率限制
+1. Create a file under `framework/adapters/` (e.g. `douyin.py`). Inherit from `SourceAdapter` in `framework/adapter.py` and implement two methods:
+   - `fetch_entity(seed: dict) -> tuple[Entity, list[Metric]]` — fetch creator profile and metrics
+   - `fetch_items(entity_id: str, limit=20) -> Iterator[tuple[Item, list[Metric]]]` — fetch content and metrics
+2. **Put field mappings in `framework/config/*.yml`, not in code.** See `framework/adapters/xhs.py` + `config/xhs_selectors.yml` for a reference implementation.
+3. **All user data must pass through `compliance.scrub_user`** (salted HMAC on user ID + sensitive field removal).
+4. Follow the layered structure from `xhs.py`:
+   - **Parse layer (pure functions)**: raw data → contract objects, no network I/O, easy to unit-test with mocks
+   - **Fetch layer**: network requests + exponential backoff + cookie expiry detection + rate limiting
 
-## 代码规范
+## Code standards
 
-- 完整类型注解
-- **写判分离**：自己写的代码请他人或另一模型 review，不自审自合
-- **绝不提交** `cookies.json` / `.env` / 真实数据库（`.gitignore` 已拦）；本地调试用 `examples/make_demo.py` 的脱敏 demo
+- Full type annotations throughout
+- **Writer/reviewer separation**: code you write should be reviewed by another person or a different model — no self-merging
+- **Never commit** `cookies.json` / `.env` / real databases (`.gitignore` covers these); use the anonymized demo from `examples/make_demo.py` for local debugging
 
-## 提 PR 前检查清单
+## PR checklist
 
-- [ ] `pytest tests/` 全部通过
-- [ ] 新平台配了 `framework/config/*.yml` 字段映射文件
-- [ ] 所有用户数据输出经过 `compliance.scrub_user`
-- [ ] 未夹带 cookies / .env / 真实数据
-- [ ] 代码经过至少一次 review（写判分离）
+- [ ] `pytest tests/` passes
+- [ ] New platform has a `framework/config/*.yml` field-mapping file
+- [ ] All user data output passes through `compliance.scrub_user`
+- [ ] No cookies / .env / real data included
+- [ ] Code has had at least one review (writer/reviewer separation)

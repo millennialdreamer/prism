@@ -25,8 +25,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-forecast = ["scikit-learn>=1.3"]      # 预测引擎(线性回归回测)
-cookies = ["pycryptodome>=3.20"]      # macOS 从 Chrome profile 自动读+解密 cookies(可选便利层)
+forecast = ["scikit-learn>=1.3"]      # forecast engine (linear-regression backtests)
+cookies = ["pycryptodome>=3.20"]      # macOS: read and decrypt cookies straight from a Chrome profile (optional convenience)
 dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.5", "mypy>=1.10"]
 
 [project.scripts]
@@ -55,10 +55,10 @@ target-version = "py310"
 [tool.ruff.lint]
 # pycodestyle / pyflakes / isort / bugbear / pyupgrade
 select = ["E", "F", "I", "B", "UP"]
-ignore = ["E501"]   # 行长由格式化处理，不报错
+ignore = ["E501"]   # line length is handled by the formatter
 
 [tool.mypy]
-ignore_missing_imports = true   # 第三方无类型 stub 时不报错
+ignore_missing_imports = true   # third-party packages without type stubs are fine
 warn_redundant_casts = true
 warn_unused_ignores = true
 

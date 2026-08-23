@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-fetch_live.py — 端到端真实抓取 demo (macOS 本机: 已登录小红书的 Chrome profile 自动读 cookies)
+fetch_live.py — End-to-end live fetch demo (macOS: auto-reads cookies from the Chrome profile
+                where Xiaohongshu is already signed in)
 
-流程: cookies 自动解密 → 抓首页推荐流 → 逐详情拿收藏 → 落五表 → 跑专精分析。
-跑法: python3 examples/fetch_live.py
+Flow: decrypt cookies → fetch homepage feed → pull saves from each detail page → write to 5-table schema → run platform-specific analysis.
+Usage: python3 examples/fetch_live.py
 
-⚠️ 本脚本用 chrome_profile='Default' (本机已登录小红书的 Chrome profile)，是 macOS 便利演示。
-   通用环境 (别人 / CI) 请改 XHSAdapter(cookies_path='cookies.json')。
-   你自己的数据库 research.db 已被 .gitignore 拦，不会误提交。
+⚠️ This script uses chrome_profile='Default' (the macOS Chrome profile with an active Xiaohongshu session) — convenience demo only.
+   For other environments (other machines / CI) use XHSAdapter(cookies_path='cookies.json') instead.
+   Your database research.db is .gitignore-listed and will not be committed accidentally.
 """
 import os
 import sqlite3
@@ -24,13 +25,13 @@ DB = os.path.join(_ROOT, "research.db")
 
 
 def main(limit: int = 10):
-    print("=== 小红书端到端真实抓取 (本机已登录小红书的 Chrome profile, 全自动) ===")
+    print("=== Xiaohongshu end-to-end live fetch (Chrome profile with active session, fully automatic) ===")
     ad = XHSAdapter(chrome_profile="Default")
-    print(f"抓首页推荐流 + 逐详情拿收藏 (控速 3-6s/条防封, 约 {limit*5}s)...")
+    print(f"Fetching homepage feed + pulling saves from each detail page (rate-limited 3-6s/item, ~{limit*5}s)...")
     records = ad.fetch_feed(segment="首页推荐", category="综合", limit=limit)
-    print(f"✓ 抓到 {len(records)} 条完整笔记 (含收藏)")
+    print(f"✓ Fetched {len(records)} complete notes (including saves)")
     if not records:
-        print("✗ 没抓到，检查本机 Chrome profile 的小红书登录态")
+        print("✗ Nothing fetched — check the Xiaohongshu login state in the local Chrome profile")
         return
 
     st = Store(DB)
@@ -40,27 +41,27 @@ def main(limit: int = 10):
         st.add_metrics(metrics)
         for t in texts:
             st.add_text(t)
-    print("落库五表:", st.counts())
+    print("5-table counts:", st.counts())
     st.close()
 
     con = sqlite3.connect(DB)
-    print("\n① 收藏率排行 top5 (collect/like · 小红书核心信号):")
+    print("\n① Collect-rate ranking top5 (saves/likes · RED core signal):")
     for r in xhs_insights.collect_rate_ranking(con, top=5):
         row = con.execute("SELECT title FROM items WHERE item_id=?", (r["item"],)).fetchone()
         title = (row[0] if row else "")[:18]
-        print(f"   收藏{r['collect']:>5}/赞{r['like']:>6} = {r['collect_per_like']:>5}  {title}")
-    print("\n② 图文 vs 视频 (平均收藏):")
+        print(f"   saves{r['collect']:>5}/likes{r['like']:>6} = {r['collect_per_like']:>5}  {title}")
+    print("\n② Image post vs video (average saves):")
     for r in xhs_insights.note_type_compare(con):
-        print(f"   {str(r['type']):6}: n={r['n']}, 平均收藏={r['avg_collect']}")
-    print("\n③ 话题标签高频 top5:")
+        print(f"   {str(r['type']):6}: n={r['n']}, avg_saves={r['avg_collect']}")
+    print("\n③ Top hashtags top5:")
     topics = xhs_insights.topic_frequency(con, top=5)
     if topics:
         for tag, n in topics:
-            print(f"   #{tag}: {n} 篇")
+            print(f"   #{tag}: {n} posts")
     else:
-        print("   (本批推荐流笔记多无显式话题标签)")
+        print("   (most notes in this feed batch have no explicit hashtags)")
     con.close()
-    print("\n✓ 端到端真数据跑通: 本机 Chrome cookies 自动读 → 抓取 → 五表 → 专精分析")
+    print("\n✓ End-to-end live data pipeline working: Chrome cookies auto-read → fetch → 5-table → platform analysis")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-"""通用调研框架 — 平台无关地基。
+"""Universal research framework — platform-agnostic foundation.
 
-加新平台见 adapters/ ；落库统一走 store.Store ；数据契约见 adapter 。
+To add a new platform, see adapters/. All writes go through store.Store. Data contracts are defined in adapter.
 """
 from .adapter import Entity, Item, Metric, SourceAdapter, Text
 from .store import Store

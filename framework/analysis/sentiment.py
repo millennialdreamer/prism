@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """
-sentiment.py — 情感分析 lens (评论 → 结构化情感 → features 表)
+sentiment.py — Sentiment analysis lens (comments → structured sentiment → features table)
 
-⭐ 选型依据：多模型真数据 bake-off (多语言样本, 写判分离评审):
-    主跑用单模型统一刻度, 复核模型仅对高难样本(反讽/强度模糊)做第二意见。
+⭐ Model selection rationale: multi-model bake-off on real multilingual data with
+   separate judging (write/judge separation). Primary model uses a single unified scale;
+   reviewer model gives a second opinion only on hard samples (sarcasm / ambiguous intensity).
 
-⭐ 跨语言对比铁律：主跑用单模型统一刻度, 否则 "en 的 0.8 分" ≠ "zh 的 0.8 分",
-   跨语言对比直接失真。复核只补"难样本第二意见", 不参与主刻度。
+⭐ Cross-language comparison rule: the primary model must use a single unified scale —
+   otherwise "0.8 in English" ≠ "0.8 in Chinese" and cross-language comparisons are invalid.
+   The reviewer supplements only for hard samples; it does not participate in the primary scale.
 
-可信度: 情感判断属"模式识别 ★★★(中等)" — 适合趋势对比, 不当精确判决。
+Reliability: sentiment classification falls in the "pattern recognition ★★★ (medium)" tier —
+             suitable for trend comparison, not precise verdicts.
 
-用法: 作为通用库 import — 函数走通用五表, 被 xhs 分析/用户脚本调用。
+Usage: import as a library — functions operate on the 5-table schema, called by xhs analysis
+       and user scripts.
 """
 from __future__ import annotations
 
@@ -27,14 +31,16 @@ PRIMARY = os.environ.get("PRISM_LLM_PRIMARY", "primary-model")
 REVIEWER = os.environ.get("PRISM_LLM_REVIEWER", "reviewer-model")
 
 _PROMPT_HEAD = (
-    "你是多语言情感分析专家。对下列社媒评论逐条分析,只输出JSON数组,不要任何解释文字。\n"
-    "每条字段: id(int), polarity(positive/negative/neutral), intensity(0.0-1.0), "
-    "emotion(anger/support/mockery/sarcasm/doubt/joy/sadness/neutral 之一), "
-    "toward, note(中文一句话理由,反讽或反语必须明确指出).\n\n评论:\n")
+    "You are a multilingual sentiment analyst. Analyze each social media comment below. "
+    "Output a JSON array only — no surrounding prose.\n"
+    "Fields per item: id(int), polarity(positive/negative/neutral), intensity(0.0-1.0), "
+    "emotion(one of anger/support/mockery/sarcasm/doubt/joy/sadness/neutral), "
+    "toward, note(one sentence of reasoning, in the language of the comment; "
+    "say so explicitly when the comment is sarcasm or irony).\n\nComments:\n")
 
 
 def _call(model: str, prompt: str, max_tokens: int = 4000) -> str:
-    """调用 OpenAI 兼容 LLM 端点。max_tokens 给足防 thinking 吃空。"""
+    """Call an OpenAI-compatible LLM endpoint. max_tokens is set generously to prevent thinking budget exhaustion."""
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
                        "max_tokens": max_tokens, "temperature": 0}).encode()
     req = urllib.request.Request(ENDPOINT, data=body,
@@ -44,7 +50,7 @@ def _call(model: str, prompt: str, max_tokens: int = 4000) -> str:
 
 
 def _extract_json(raw: str) -> list:
-    """从模型输出剥出 JSON 数组 (兼容 ```json 包裹)。"""
+    """Extract a JSON array from model output (handles ```json fencing)."""
     m = re.search(r"\[\s*\{.*\}\s*\]", raw, re.DOTALL)
     if not m:
         return []
@@ -61,12 +67,12 @@ def _fmt(rows) -> str:
 
 def analyze(store: Store, platform: str, item_ids: list[str],
             batch: int = 8, escalate: bool = True) -> dict:
-    """主跑批量 + (可选) 复核高难样本。
+    """Batch primary analysis + (optional) escalation for hard samples.
 
-    落 features:
-        feature_set='comment_sentiment'        source=<主模型>      (主判, scope='text')
-        feature_set='comment_sentiment_review' source=<复核模型>    (高难复核, 第二意见)
-    幂等: 重跑先删该评论旧情感特征。
+    Writes to features:
+        feature_set='comment_sentiment'        source=<primary model>   (primary judgment, scope='text')
+        feature_set='comment_sentiment_review' source=<reviewer model>  (hard-sample second opinion)
+    Idempotent: deletes existing sentiment features for the given comments before re-running.
     """
     qs = ",".join("?" * len(item_ids))
     rows = store.con.execute(
@@ -109,7 +115,7 @@ def analyze(store: Store, platform: str, item_ids: list[str],
 
 
 def distribution(store: Store, platform: str) -> dict:
-    """情感分布汇总 (主判)。"""
+    """Aggregate sentiment distribution (primary judgments only)."""
     pol = dict(store.con.execute(
         "SELECT json_extract(feature_json,'$.polarity'), COUNT(*) FROM features "
         "WHERE platform=? AND feature_set='comment_sentiment' GROUP BY 1", (platform,)))

@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """
-quant.py — 定量分析 lens (平台无关的「计算视角」)
+quant.py — Quantitative analysis lens (platform-agnostic statistical view)
 
-定量分析 lens：大样本元数据统计（分布 / 集中度等）。
+Large-sample metadata statistics: distribution, concentration, and cross-segment comparison.
 
-三个核心分析，全部走通用 metrics 长表 (跨平台通用):
-    concentration  — 市场集中度 HHI + 头腰尾分层
-    distribution   — 指标分位数 (头部多集中 / 长尾多长)
-    cross_segment  — 跨分段对比 (对照组思维：单看一段无意义)
+Three core analyses, all operating on the generic metrics table (works across all platforms):
+    concentration  — market concentration HHI + head/mid/tail tiers
+    distribution   — metric percentiles (how top-heavy / how long the tail)
+    cross_segment  — cross-segment comparison (control-group mindset: a single segment tells you nothing)
 
-⭐ 取值用 MAX(captured_at) 取每个对象最新快照 → 天生兼容未来多时间点快照(时序)。
+⭐ Uses MAX(captured_at) to fetch each object's latest snapshot — naturally compatible with
+   future multi-snapshot time-series data without schema changes.
 
-用法: 作为通用库 import — 函数走通用五表, 被 xhs 分析/用户脚本调用。
+Usage: import as a library — functions operate on the 5-table schema, called by xhs analysis
+       and user scripts.
 """
 from __future__ import annotations
 
@@ -24,7 +26,7 @@ DB = Path(__file__).resolve().parent.parent.parent / "demo.db"
 
 def _latest(con: sqlite3.Connection, platform: str, scope: str,
             metric_name: str, only_ok: bool = True) -> list[tuple[str, float]]:
-    """取每个 ref_id 在该指标上最新一条快照值。only_ok 过滤 status=error 的垃圾实体。"""
+    """Fetch each ref_id's most recent snapshot value for a metric. only_ok filters out entities with status=error."""
     join_filter = ""
     if only_ok and scope == "entity":
         join_filter = ("JOIN entities e ON e.platform=m.platform AND e.entity_id=m.ref_id "
@@ -45,7 +47,7 @@ def _latest(con: sqlite3.Connection, platform: str, scope: str,
 
 
 def concentration(con, platform, metric_name="subs", scope="entity") -> dict | None:
-    """市场集中度：HHI (0-10000) + top3/top10 份额 + 头腰尾分层。"""
+    """Market concentration: HHI (0–10000) + top3/top10 share + head/mid/tail tier breakdown."""
     vals = [v for _, v in _latest(con, platform, scope, metric_name) if v and v > 0]
     if not vals:
         return None
@@ -68,7 +70,7 @@ def concentration(con, platform, metric_name="subs", scope="entity") -> dict | N
 
 
 def distribution(con, platform, metric_name="view_count", scope="item") -> dict | None:
-    """指标分布：分位数。看头部多极端 / 长尾多长。"""
+    """Metric distribution: percentiles. Shows how extreme the top end is and how long the tail extends."""
     vals = sorted(v for _, v in _latest(con, platform, scope, metric_name) if v is not None)
     if not vals:
         return None
@@ -79,7 +81,7 @@ def distribution(con, platform, metric_name="view_count", scope="item") -> dict 
 
 
 def cross_segment(con, platform, metric_name="view_count", scope="item") -> list[dict]:
-    """跨分段对比 (对照组思维)。返回每段 n / 均值 / 中位数 / 峰值。"""
+    """Cross-segment comparison (control-group mindset). Returns n / mean / median / max per segment."""
     tbl = "items" if scope == "item" else "entities"
     idcol = "item_id" if scope == "item" else "entity_id"
     rows = con.execute(f"""

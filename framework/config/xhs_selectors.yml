@@ -1,24 +1,24 @@
-# 小红书字段映射配置 — 改版时只改这里，不动 xhs.py 代码
-# 抓取方式：cookies + 帖子页 HTML 的 window.__INITIAL_STATE__ 解析
+# Xiaohongshu field mapping — when the site changes, edit this file, not xhs.py
+# Source: cookies + parsing window.__INITIAL_STATE__ out of the note page HTML
 
 initial_state:
-  # __INITIAL_STATE__ 在 HTML 中的提取正则（边界用 </script>，防 JSON 内嵌 } 截断）
+  # Regex to pull __INITIAL_STATE__ out of the HTML (anchored on </script> so nested } don't truncate it)
   regex: 'window\.__INITIAL_STATE__\s*=\s*(\{.+?\})\s*</script>'
-  # note 数据在 state 里的路径
+  # path to the note data inside the state object
   note_map_path: [note, noteDetailMap]
-  # 当前笔记 ID 路径（noteDetailMap 可能含推荐笔记，用它定位避免取错）
+  # path to the current note id (noteDetailMap can also hold recommended notes, so pin the right one)
   current_id_path: [note, currentNoteId]
 
-# interactInfo 互动数字段名 → 统一指标名（⭐ 小红书改版最常改这里）
+# interactInfo engagement fields -> canonical metric names (this is what breaks most often on redesigns)
 metrics:
   like_count: likedCount
-  collect_count: collectedCount      # ⭐ 小红书核心信号：收藏（非点赞）
+  collect_count: collectedCount      # the core Xiaohongshu signal: saves, not likes
   comment_count: commentCount
   share_count: shareCount
 
-# note 内字段名（改版核对）
+# fields inside the note object (re-check after a redesign)
 note_fields:
-  id_keys: [noteId, id]              # 按序取第一个非空
+  id_keys: [noteId, id]              # take the first non-empty one, in order
   cover_list: imageList
   cover_url_key: urlDefault
   tag_list: tagList

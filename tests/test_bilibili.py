@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_bilibili.py — B站 adapter 解析层 + 抓取层异常 (离线，不连网络)。"""
+"""test_bilibili.py — Bilibili adapter: parser layer + fetch-layer error handling (offline, no network)."""
 import pytest
 
 import framework.adapters.bilibili as bm
@@ -17,29 +17,29 @@ def _video():
 
 
 def test_video_to_records_fields():
-    """B站 video → 五表契约，字段映射正确(含 B站独有 coin/danmaku)。"""
+    """Bilibili video → 5-table schema contract: field mapping correct, including Bilibili-specific coin/danmaku."""
     _, item, mets, txts = video_to_records(_video(), "热门", "综合")
     assert item.platform == "bilibili"
     assert item.item_id == "BV1xx411c7"
     assert item.url == "https://www.bilibili.com/video/BV1xx411c7"
     m = {x.metric_name: x.metric_value for x in mets}
     assert m["view_count"] == 1000
-    assert m["collect_count"] == 80    # favorite → 收藏(核心信号，与小红书同名指标)
-    assert m["coin_count"] == 50       # B站独有: 投币
-    assert m["danmaku_count"] == 30    # B站独有: 弹幕
+    assert m["collect_count"] == 80    # favorite → collect_count (same metric name as Xiaohongshu, core signal)
+    assert m["coin_count"] == 50       # Bilibili-specific: coin (stronger signal than like — costs hard currency)
+    assert m["danmaku_count"] == 30    # Bilibili-specific: danmaku (live comments)
     assert len(txts) == 1              # desc
 
 
 def test_video_to_records_anonymizes_owner():
-    """up主入库前脱敏: 原始 mid 不落库，只留不可逆 anon_id。"""
+    """Owner is anonymized before storage: raw mid must not appear — only the irreversible anon_id is stored."""
     ent, _, _, _ = video_to_records(_video())
-    assert ent.entity_id                       # 有 anon_id
-    assert "12345" not in ent.entity_id        # 原始 mid 不出现
+    assert ent.entity_id                       # anon_id is present
+    assert "12345" not in ent.entity_id        # the raw mid never appears
     assert ent.entity_type == "up"
 
 
 def test_fetch_json_raises_on_bili_error_code(monkeypatch):
-    """B站 code!=0 (风控 -412 等) 抛 RuntimeError，不静默吞返回空。"""
+    """Bilibili API code!=0 (rate-limit -412, etc.) must raise RuntimeError — not silently return empty."""
     ad = BilibiliAdapter.__new__(BilibiliAdapter)
     ad.rl = type("_RL", (), {"wait": lambda self: None})()
 

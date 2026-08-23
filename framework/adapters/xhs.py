@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """
-xhs.py — 小红书 (XHS) 数据源适配器
+xhs.py — Xiaohongshu (RED) source adapter
 
-把小红书笔记翻译成通用契约 Entity/Item/Metric/Text。
-抓取复用现有 xhs skill 内核: cookies + 请求帖子页 → window.__INITIAL_STATE__ 解析。
+Translates Xiaohongshu notes into the canonical Entity/Item/Metric/Text contracts.
+Fetch layer reuses the existing xhs skill core: cookies + note page request
+→ window.__INITIAL_STATE__ parsing.
 
-设计要点:
-- 解析层 (parse_initial_state / extract_note / note_to_records) = 纯函数, 不碰网络,
-  可用 mock 数据测试; 抓取层 (fetch_*) 需 cookies → Phase 0.3 实测。
-- 小红书专精: 收藏数(collect)是核心信号(非点赞) / 笔记类型(image|video) / 话题标签 / 封面。
-- 所有用户对象入库前过 compliance.scrub_user 脱敏。
+Design notes:
+- Parse layer (parse_initial_state / extract_note / note_to_records) = pure functions,
+  no network I/O — testable with mock data. Fetch layer (fetch_*) requires cookies
+  → validated in Phase 0.3.
+- Xiaohongshu specifics: collect count is the primary signal (not likes) /
+  note type (image|video) / topic tags / cover image.
+- All user objects are anonymized via compliance.scrub_user before storage.
 
-⚠️ interactInfo 字段名(likedCount/collectedCount...)为依据现有 xhs skill 推断,
-   Phase 0.3 实测时须核对真实键名 (小红书可能改版)。
+⚠️ interactInfo field names (likedCount/collectedCount...) are inferred from the
+   existing xhs skill; verify against real keys in Phase 0.3 (Xiaohongshu may rename them).
 """
 from __future__ import annotations
 
@@ -38,16 +41,17 @@ _CFG_PATH = Path(__file__).resolve().parent.parent / "config" / "xhs_selectors.y
 
 
 def load_config(path=None) -> dict:
-    """读字段映射配置。小红书改版只改 config/xhs_selectors.yml，不动本文件。
-    路径优先级: 显式 path > 环境变量 XHS_SELECTORS_PATH > 默认 _CFG_PATH。"""
+    """Load field-mapping config. On Xiaohongshu schema changes, only config/xhs_selectors.yml
+    needs updating — this file stays untouched.
+    Path priority: explicit path > env var XHS_SELECTORS_PATH > default _CFG_PATH."""
     p = path or os.environ.get("XHS_SELECTORS_PATH") or _CFG_PATH
     try:
         with open(p, encoding="utf-8") as f:
             return yaml.safe_load(f)
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"字段映射配置未找到: {p}\n"
-            f"请确保 framework/config/xhs_selectors.yml 存在，或设环境变量 XHS_SELECTORS_PATH 指向它。") from None
+            f"Field-mapping config not found: {p}\n"
+            f"Ensure framework/config/xhs_selectors.yml exists, or set XHS_SELECTORS_PATH.") from None
 
 
 _CFG = load_config()
@@ -56,11 +60,11 @@ _UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
 
 
 # ============================================================
-# 解析层 — 纯函数, 不碰网络 (可 mock 测)
+# Parse layer — pure functions, no network I/O (mockable)
 # ============================================================
 
 def parse_initial_state(html: str, cfg: dict | None = None) -> dict | None:
-    """从帖子页 HTML 提取 window.__INITIAL_STATE__ JSON。提取正则来自 config。"""
+    """Extract window.__INITIAL_STATE__ JSON from a note page HTML. Regex comes from config."""
     cfg = cfg or _CFG
     m = re.search(cfg["initial_state"]["regex"], html, re.DOTALL)
     if not m:
@@ -78,8 +82,8 @@ def _dig(d, path):
 
 
 def extract_note(state: dict | None, note_id: str = "", cfg: dict | None = None) -> dict | None:
-    """从 __INITIAL_STATE__ 取当前 note。路径来自 config；
-    优先 note_id / currentNoteId 定位, 避免取到推荐笔记。"""
+    """Extract the current note from __INITIAL_STATE__. Paths come from config.
+    Prefers note_id / currentNoteId to avoid picking up recommended notes."""
     cfg = cfg or _CFG
     ist = cfg["initial_state"]
     try:
@@ -97,7 +101,8 @@ def extract_note(state: dict | None, note_id: str = "", cfg: dict | None = None)
 
 
 def _num(v):
-    """小红书互动数可能是 '1.2万' / '1.2亿' / '999+' 字符串, 归一成 float。"""
+    """Normalize Xiaohongshu engagement counts to float.
+    Values may arrive as Chinese-unit strings: '1.2万' (×10k), '1.2亿' (×100M), or '999+'."""
     if isinstance(v, (int, float)):
         return float(v)
     if isinstance(v, str):
@@ -116,7 +121,7 @@ def _num(v):
 
 
 def note_to_records(note: dict, segment: str = "", category: str = "", cfg: dict | None = None):
-    """小红书 note → (Entity 博主, Item 笔记, [Metric] 赞藏评分享, [Text] desc)。已脱敏。"""
+    """Xiaohongshu note → (Entity author, Item note, [Metric] likes/saves/comments/shares, [Text] desc). Anonymized."""
     cfg = cfg or _CFG
     clean_user = compliance.scrub_user(note.get('user', {}) or {})
     author_id = clean_user.get('anon_id', '')
@@ -140,9 +145,9 @@ def note_to_records(note: dict, segment: str = "", category: str = "", cfg: dict
         segment=segment, category=category,
         meta={"note_type": note.get('type'), "cover": cover, "tags": tags})    # image | video
 
-    # 小红书核心: collect(收藏) 与 like(点赞) 并列为一级指标
+    # Xiaohongshu core: collect (saves) and like are both first-class metrics
     metrics = []
-    for mname, key in cfg["metrics"].items():     # 字段映射来自 config（改版只改 yml）
+    for mname, key in cfg["metrics"].items():     # field mapping from config (update yml on schema change)
         val = _num(inter.get(key))
         if val is not None:
             metrics.append(Metric(PLATFORM, "item", note_id, mname, val))
@@ -150,35 +155,35 @@ def note_to_records(note: dict, segment: str = "", category: str = "", cfg: dict
     texts = []
     desc = note.get('desc') or ''
     if desc.strip():
-        clean = re.sub(r'#([^#\[]+)\[话题\]#', r'#\1', desc)        # 清理 #xxx[话题]# 标记
+        clean = re.sub(r'#([^#\[]+)\[话题\]#', r'#\1', desc)        # strip #xxx[话题]# topic markers
         texts.append(Text(PLATFORM, "item", note_id, "desc", clean, author=author_id))
 
     return entity, item, metrics, texts
 
 
 # ============================================================
-# 抓取层 — 需 cookies (Phase 0.3 实测确认接口形式)
+# Fetch layer — requires cookies (interface form confirmed in Phase 0.3)
 # ============================================================
 
 class XHSAdapter(SourceAdapter):
     platform = PLATFORM
-    capabilities = {"entities", "items"}   # comments 待后续扩展
+    capabilities = {"entities", "items"}   # comments: planned for a later phase
 
     def __init__(self, cookies_path: str = "~/cookies.json",
                  chrome_profile: str | None = None, rate_limiter=None):
-        """cookie 源二选一:
-        - chrome_profile: 从本机 Chrome profile 自动读+解密(macOS 便利层, 如 'Default')
-        - cookies_path:   手动导出的 cookies.json(通用方式，手动导出)
-        chrome_profile 非空时优先用它。"""
+        """Two cookie sources, pick one:
+        - chrome_profile: auto-read and decrypt from a local Chrome profile (macOS, e.g. 'Default')
+        - cookies_path:   manually exported cookies.json (portable, platform-agnostic)
+        chrome_profile takes priority when set."""
         self.cookies_path = os.path.expanduser(cookies_path)
         self.chrome_profile = chrome_profile
         self.rl = rate_limiter or compliance.RateLimiter()
 
     def _cookie_str(self) -> str:
-        if self.chrome_profile:                          # 本机 Chrome profile 自动读+解密
+        if self.chrome_profile:                          # auto-read + decrypt from local Chrome profile
             from framework.chrome_cookies import cookie_str
             return cookie_str(self.chrome_profile, "xiaohongshu", ("web_session", "a1"))
-        with open(self.cookies_path) as f:               # 回退: 手动 cookies.json
+        with open(self.cookies_path) as f:               # fallback: manual cookies.json
             return '; '.join(f"{c['name']}={c['value']}" for c in json.load(f))
 
     def _fetch_html(self, url: str, retries: int = 3) -> str:
@@ -187,64 +192,67 @@ class XHSAdapter(SourceAdapter):
         ctx.verify_mode = ssl.CERT_NONE
         last_err = None
         for attempt in range(retries):
-            self.rl.wait()                                          # 慢速率 + 每日上限
+            self.rl.wait()                                          # rate limiting + daily cap
             try:
                 req = urllib.request.Request(
                     url, headers={"Cookie": self._cookie_str(), "User-Agent": _UA})
                 html = urllib.request.urlopen(req, timeout=15, context=ctx).read().decode('utf-8', 'ignore')
                 if '__INITIAL_STATE__' not in html and ('登录' in html or 'login' in html.lower()):
-                    raise AdapterFetchError("疑似 cookie 失效(被导向登录页)，请重新导出 ~/cookies.json")
+                    raise AdapterFetchError("Cookie appears expired (redirected to login). Re-export ~/cookies.json.")
                 return html
             except RuntimeError:
-                raise                                               # cookie 失效不重试，直接抛
-            except Exception as e:                                  # noqa: BLE001 网络抖动重试
+                raise                                               # cookie expiry is fatal — don't retry
+            except Exception as e:                                  # noqa: BLE001 transient network error, retry
                 last_err = e
-                time.sleep(2 ** attempt)                            # 指数退避 1/2/4s
-        raise AdapterFetchError(f"抓取失败(重试 {retries} 次): {last_err}")
+                time.sleep(2 ** attempt)                            # exponential backoff: 1/2/4s
+        raise AdapterFetchError(f"Fetch failed after {retries} retries: {last_err}")
 
     def fetch_note_by_url(self, url: str, segment: str = "", category: str = ""):
-        """抓单篇笔记 (复用现有 xhs 单帖逻辑) → records。需 cookies。"""
+        """Fetch a single note (reuses existing xhs single-post logic) → records. Requires cookies."""
         state = parse_initial_state(self._fetch_html(url))
         note = extract_note(state) if state else None
         return note_to_records(note, segment, category) if note else None
 
     @staticmethod
     def _detail_url(note_id: str, xsec_token: str = "") -> str:
-        """详情页 URL。feed 来的笔记必须带 xsec_token，否则详情页无数据。"""
+        """Build a note detail URL. Notes from the feed require xsec_token — without it the detail page returns no data."""
         u = f"https://www.xiaohongshu.com/explore/{note_id}"
         return f"{u}?xsec_token={xsec_token}&xsec_source=pc_feed" if xsec_token else u
 
     def fetch_feed(self, segment: str = "", category: str = "", limit: int = 20):
-        """抓首页推荐流 → 逐笔记进详情页拿完整指标(含收藏)。
+        """Fetch the homepage recommendation feed → visit each note's detail page for full metrics (including saves).
 
-        ⚠️ 关键: feed 列表只给点赞数，**收藏数必须进详情页才有** →
-        逐个抓详情(受 RateLimiter 控速防封)。返回 [(Entity, Item, [Metric], [Text]), ...]。
+        ⚠️ The feed list only exposes like counts. **Save counts require a detail-page request.**
+        Each detail page is fetched individually, throttled by RateLimiter.
+        Returns [(Entity, Item, [Metric], [Text]), ...].
         """
         state = parse_initial_state(self._fetch_html("https://www.xiaohongshu.com/explore"))
         feeds = (state or {}).get("feed", {}).get("feeds", [])[:limit]
         out = []
         for f in feeds:
             nc = f.get("noteCard", {})
-            if not nc.get("type"):                       # 跳过占位/广告位
+            if not nc.get("type"):                       # skip placeholders / ads
                 continue
             nid, token = f.get("id"), f.get("xsecToken", "")
             try:
                 note = extract_note(parse_initial_state(self._fetch_html(self._detail_url(nid, token))), nid)
                 if note:
                     out.append(note_to_records(note, segment, category))
-            except RuntimeError:                         # 每日上限/cookie 失效=致命，别吞(否则静默返回残缺数据)
+            except RuntimeError:                         # daily cap / cookie expiry is fatal — don't swallow (would silently return incomplete data)
                 raise
-            except Exception:                            # noqa: BLE001 单条网络抖动等，跳过不中断整批
+            except Exception:                            # noqa: BLE001 transient per-note error — skip, don't abort the batch
                 continue
         return out
 
     def fetch_search(self, keywords: list[str], segment: str = "", category: str = "",
                      limit: int = 20) -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
-        """小红书关键词搜索(非仅首页推荐) → 逐笔记进详情页拿完整指标(含收藏)。
+        """Keyword search on Xiaohongshu (not limited to the homepage feed) → visit each note's detail page
+        for full metrics (including saves).
 
-        接口: GET https://www.xiaohongshu.com/search_result?keyword={kw}&source=web_search
-        解析搜索页 __INITIAL_STATE__ 的 feeds(同首页推荐结构: noteCard + id + xsecToken)。
-        多关键词逐个搜，受 RateLimiter 控速。返回 records 列表。
+        Endpoint: GET https://www.xiaohongshu.com/search_result?keyword={kw}&source=web_search
+        Parses the search-page __INITIAL_STATE__ feeds (same structure as homepage feed:
+        noteCard + id + xsecToken). Keywords are searched one at a time, throttled by RateLimiter.
+        Returns a list of records.
         """
         out: list[tuple[Entity, Item, list[Metric], list[Text]]] = []
         for kw in keywords:
@@ -255,9 +263,9 @@ class XHSAdapter(SourceAdapter):
                        f"?keyword={urllib.parse.quote(kw)}&source=web_search")
                 state = parse_initial_state(self._fetch_html(url))
             except RuntimeError:
-                raise                                            # cookie 失效致命
-            except Exception as e:                               # noqa: BLE001 搜索页抓取失败跳过该词
-                print(f"[xhs] 搜索 '{kw}' 页抓取失败: {e}")
+                raise                                            # cookie expiry is fatal
+            except Exception as e:                               # noqa: BLE001 search page fetch failed — skip this keyword
+                print(f"[xhs] Search '{kw}' page fetch failed: {e}")
                 continue
             feeds = ((state or {}).get("feeds") or (state or {}).get("note", {}).get("feeds")
                      or (state or {}).get("search", {}).get("feeds") or [])[:limit]
@@ -265,7 +273,7 @@ class XHSAdapter(SourceAdapter):
                 if len(out) >= limit:
                     break
                 nc = f.get("noteCard") or f.get("note") or {}
-                if not nc.get("type"):                           # 跳过占位/广告位
+                if not nc.get("type"):                           # skip placeholders / ads
                     continue
                 nid = f.get("id") or (nc.get("id"))
                 token = f.get("xsecToken") or (nc.get("xsecToken") or "")
@@ -277,13 +285,13 @@ class XHSAdapter(SourceAdapter):
                         out.append(note_to_records(note, segment, category))
                 except RuntimeError:
                     raise
-                except Exception:                                # noqa: BLE001 单条抖动跳过
+                except Exception:                                # noqa: BLE001 transient per-note error — skip
                     continue
         return out[:limit]
 
-    # 博主主页批量抓取 — Phase 0.3 实测确认是 __INITIAL_STATE__ 还是签名 API 后实现
+    # Author profile batch fetch — implement after Phase 0.3 confirms whether it's __INITIAL_STATE__ or a signed API
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:
-        raise NotImplementedError("博主主页批量抓取待 Phase 0.3 实测 (R1: 可能是签名 API)")
+        raise NotImplementedError("Author profile batch fetch pending Phase 0.3 validation (R1: may require a signed API)")
 
     def fetch_items(self, entity_id: str, limit: int = 20) -> Iterator[tuple[Item, list[Metric]]]:
-        raise NotImplementedError("待 Phase 0.3 实测")
+        raise NotImplementedError("Pending Phase 0.3 validation")

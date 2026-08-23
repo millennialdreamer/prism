@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """
-chrome_cookies.py — 从本机 Chrome profile 自动读 + 解密任意网站 cookies (macOS 便利层)
+chrome_cookies.py — Read and decrypt cookies from a local Chrome profile (macOS convenience layer)
 
-平台无关：任何 adapter 都能用 cookie_str(profile, domain, login_keys=...) 拿登录态。
-- macOS 本机专用 (依赖 Keychain + Chrome 加密格式)；无本机 Keychain 时 →
-  adapter 自动回退 cookies.json。
-- 解密格式: Keychain "Chrome Safe Storage" 密码 → PBKDF2(salt='saltysalt', 1003 轮) →
-  AES-128-CBC(iv=16空格)；cookie 前缀 'v10'；新版明文前 32 字节是域 SHA256，要跳过。
+Platform-agnostic: any adapter can call cookie_str(profile, domain, login_keys=...)
+to obtain a valid session cookie string.
+- macOS only (requires Keychain + Chrome encryption format); when Keychain is
+  unavailable the adapter falls back to cookies.json automatically.
+- Decryption: Keychain "Chrome Safe Storage" password → PBKDF2(salt=b'saltysalt',
+  iterations=1003) → AES-128-CBC(iv=16 space bytes); cookie prefix 'v10'; in newer
+  Chrome builds the first 32 plaintext bytes are the domain SHA-256 and must be skipped.
 
-⚠️ 安全: 只读取，不落盘 cookie 明文; 临时 DB 用完即删。
+⚠️ Security: read-only; cookie plaintext is never written to disk; the temporary DB
+   copy is deleted immediately after use.
 """
 from __future__ import annotations
 
@@ -22,58 +25,60 @@ try:
     from Crypto.Cipher import AES
     from Crypto.Protocol.KDF import PBKDF2
     _HAS_CRYPTO = True
-except ImportError:                       # pycryptodome 没装 → 本便利层不可用，回退 cookies.json
+except ImportError:                       # pycryptodome not installed → this layer is unavailable; fall back to cookies.json
     _HAS_CRYPTO = False
 
-# 常见 Chrome profile 名（供参考）
+# Common Chrome profile names (for reference)
 PROFILE_HINTS = {"Default": "default profile", "Profile 1": "secondary profile", "Profile 2": "another profile"}
 _CHROME_DIR = "~/Library/Application Support/Google/Chrome"
 
 
 def _chrome_key() -> bytes:
-    """从 Keychain 取 Chrome Safe Storage 密码 → 派生 AES-128 key。首次会弹 Keychain 授权。"""
+    """Retrieve the Chrome Safe Storage password from Keychain and derive an AES-128 key. Triggers a Keychain auth prompt on first use."""
     pw = subprocess.check_output(
         ["security", "find-generic-password", "-s", "Chrome Safe Storage", "-w"]
     ).strip()
-    return PBKDF2(pw, b"saltysalt", 16, count=1003)  # type: ignore[arg-type]  # pycryptodome 接受 bytes，stub 标注不准
+    return PBKDF2(pw, b"saltysalt", 16, count=1003)  # type: ignore[arg-type]  # pycryptodome accepts bytes; the stub is wrong
 
 
 def _decrypt(enc: bytes, key: bytes) -> str:
-    """解密单个 cookie 的 encrypted_value。"""
+    """Decrypt a single cookie's encrypted_value."""
     if not enc:
         return ""
     if enc[:3] == b"v10":
         enc = enc[3:]
     dec = AES.new(key, AES.MODE_CBC, b" " * 16).decrypt(enc)
-    if not dec:                            # 空密文(如只剩 'v10' 前缀)，避免 dec[-1] IndexError
+    if not dec:                            # empty ciphertext (e.g. only the 'v10' prefix remained) — guard against dec[-1] IndexError
         return ""
-    dec = dec[:-dec[-1]]                   # 去 PKCS7 padding
+    dec = dec[:-dec[-1]]                   # strip PKCS7 padding
     try:
-        return dec.decode("utf-8")        # 老格式: 直接是值
+        return dec.decode("utf-8")        # legacy format: value starts at byte 0
     except UnicodeDecodeError:
-        return dec[32:].decode("utf-8", "ignore")   # 新版: 前 32 字节是域 hash
+        return dec[32:].decode("utf-8", "ignore")   # newer Chrome: first 32 bytes are the domain SHA-256
 
 
 def read_cookies(profile: str = "Default", domain: str = "",
                  login_keys: tuple[str, ...] = ()) -> dict[str, str]:
-    """读指定 Chrome profile 下某域名的 cookies → {name: value}。
+    """Read cookies for a domain from the given Chrome profile → {name: value}.
 
-    domain    : host_key 模糊匹配 (如 'xiaohongshu' / 'douyin')。
-    login_keys: 非空时校验至少有一个登录关键 cookie，否则报错 (防误用没登录的号)。
-                小红书 = ('web_session', 'a1')；抖音 = ('sessionid', 'sid_tt')。
+    domain    : substring matched against host_key (e.g. 'xiaohongshu' / 'douyin').
+    login_keys: when non-empty, at least one of these cookie names must be present;
+                raises RuntimeError otherwise (guards against using an unauthenticated profile).
+                XHS = ('web_session', 'a1');  Douyin = ('sessionid', 'sid_tt').
     """
     if not _HAS_CRYPTO:
-        raise RuntimeError("缺 pycryptodome，无法解密 Chrome cookies；pip install pycryptodome 或改用 cookies.json")
+        raise RuntimeError("pycryptodome is not installed; cannot decrypt Chrome cookies. "
+                           "Run `pip install pycryptodome` or supply cookies.json instead.")
     key = _chrome_key()
     src = os.path.expanduser(f"{_CHROME_DIR}/{profile}/Cookies")
     if not os.path.exists(src):
         avail = [p for p in PROFILE_HINTS if os.path.exists(os.path.expanduser(f"{_CHROME_DIR}/{p}/Cookies"))]
-        raise FileNotFoundError(f"Chrome profile cookies 不存在: {src}\n可用 profile: {avail}")
-    fd, tmp = tempfile.mkstemp(suffix=".db")   # mkstemp 安全创建，避免 mktemp 竞态(TOCTOU)
+        raise FileNotFoundError(f"Chrome profile cookies not found: {src}\nAvailable profiles: {avail}")
+    fd, tmp = tempfile.mkstemp(suffix=".db")   # mkstemp avoids the mktemp TOCTOU race
     os.close(fd)
     con = None
     try:
-        shutil.copy(src, tmp)                  # Chrome 运行时锁 Cookies，复制一份再读
+        shutil.copy(src, tmp)                  # Chrome locks the Cookies file at runtime; copy first
         con = sqlite3.connect(tmp)
         rows = con.execute(
             "SELECT name, encrypted_value FROM cookies WHERE host_key LIKE ?",
@@ -82,10 +87,11 @@ def read_cookies(profile: str = "Default", domain: str = "",
         out = {n: _decrypt(v, key) for n, v in rows}
         if login_keys and not any(out.get(k) for k in login_keys):
             raise RuntimeError(
-                f"profile '{profile}' 没有 {domain or '该域名'} 登录态(缺 {'/'.join(login_keys)})，换个 profile 或先登录")
+                f"profile '{profile}' has no active session for {domain or 'this domain'} "
+                f"(missing {'/'.join(login_keys)}); use a different profile or log in first")
         return out
     finally:
-        if con is not None:                    # 显式 close: with sqlite3.connect 只管事务不关连接(经典陷阱)
+        if con is not None:                    # explicit close: `with sqlite3.connect(...)` only manages transactions, not the connection itself
             con.close()
         if os.path.exists(tmp):
             os.remove(tmp)
@@ -93,19 +99,19 @@ def read_cookies(profile: str = "Default", domain: str = "",
 
 def cookie_str(profile: str = "Default", domain: str = "",
                login_keys: tuple[str, ...] = ()) -> str:
-    """返回拼好的 Cookie header 字符串(供 adapter 直接塞进请求头)。"""
+    """Return a formatted Cookie header string ready to pass directly in a request."""
     return "; ".join(f"{k}={v}" for k, v in read_cookies(profile, domain, login_keys).items() if v)
 
 
 if __name__ == "__main__":
-    # 自检: 各 profile 对几个常见平台的登录态 (只报数量，不打印明文)
+    # Self-check: session status for common platforms across all known profiles (counts only, no plaintext)
     checks = [("xiaohongshu", ("web_session", "a1")), ("douyin", ("sessionid", "sid_tt"))]
-    print("=== Chrome 各 profile 登录态自检 ===")
+    print("=== Chrome profile session check ===")
     for prof in PROFILE_HINTS:
         for dom, lk in checks:
             try:
                 ck = read_cookies(prof, dom)
-                flag = "✓ 已登录" if any(ck.get(k) for k in lk) else "△ 无"
-                print(f"  {prof:10} {dom:12} {len(ck):>3} cookie  {flag}")
+                flag = "✓ logged in" if any(ck.get(k) for k in lk) else "△ none"
+                print(f"  {prof:10} {dom:12} {len(ck):>3} cookies  {flag}")
             except Exception as e:
                 print(f"  {prof:10} {dom:12} {str(e)[:40]}")

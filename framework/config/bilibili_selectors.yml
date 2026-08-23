@@ -1,17 +1,17 @@
-# B站 (Bilibili) 字段映射配置 — API 字段 → 统一指标名
-# 抓取方式: B站 web API 多数零签名零登录 (公开数据直拿)，无小红书/抖音反爬负担
+# Bilibili field mapping config — API fields → unified metric names
+# Scraping: most Bilibili web APIs require no signature and no login (public data, direct fetch) — no anti-scraping burden like Xiaohongshu/Douyin
 
-# stat 对象字段名 → 统一指标名 (B站改版改这里，不动代码)
+# stat object field names → unified metric names (update here on API changes, no code changes needed)
 metrics:
-  view_count: view          # 播放
-  like_count: like          # 点赞
-  coin_count: coin          # ⭐ B站独有: 投币 (花硬币的强认可，比点赞稀缺)
-  collect_count: favorite   # 收藏 (同小红书核心信号)
-  share_count: share        # 分享
-  comment_count: reply      # 评论
-  danmaku_count: danmaku    # ⭐ B站独有: 弹幕
+  view_count: view          # views
+  like_count: like          # likes
+  coin_count: coin          # ⭐ Bilibili-specific: coin (costs hard currency — stronger signal than a like)
+  collect_count: favorite   # saves (same core signal as Xiaohongshu)
+  share_count: share        # shares
+  comment_count: reply      # comments
+  danmaku_count: danmaku    # ⭐ Bilibili-specific: danmaku (live comments)
 
-# video 内字段名 (改版核对)
+# video object field names (verify on API version changes)
 video_fields:
   id_key: bvid
   title_key: title
@@ -20,8 +20,8 @@ video_fields:
   pubdate_key: pubdate
   owner_key: owner          # {mid, name, face}
 
-# API 路径 (零签名)
+# API paths (no signature required)
 api:
-  popular: "/x/web-interface/popular"   # 热门
-  view: "/x/web-interface/view"         # 单视频
+  popular: "/x/web-interface/popular"   # trending list
+  view: "/x/web-interface/view"         # single video
 url_template: "https://www.bilibili.com/video/{bvid}"

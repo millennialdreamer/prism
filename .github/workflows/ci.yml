@@ -21,4 +21,4 @@ jobs:
       - name: Type check (mypy)
         run: mypy framework/ compliance.py
       - name: Tests
-        run: pytest tests/ -q        # 离线，不需 cookies/网络
+        run: pytest tests/ -q        # offline: no cookies, no network

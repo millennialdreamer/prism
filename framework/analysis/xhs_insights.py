@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-xhs_insights.py — 小红书专精分析 (Phase 2)
+xhs_insights.py — Xiaohongshu (RED) platform-specific analysis (Phase 2)
 
-走通用五表，封装小红书特有的分析视角:
-- collect_rate_ranking: 收藏率排行(collect/like) ⭐小红书核心，找高价值内容
-- note_type_compare:    图文 vs 视频 平均收藏对比
-- topic_frequency:      话题标签高频统计
+Operates on the 5-table schema. Wraps analysis angles unique to Xiaohongshu:
+- collect_rate_ranking: collect-rate ranking (saves/likes) ⭐ RED's core signal — finds high-value content
+- note_type_compare:    average saves for image posts vs videos
+- topic_frequency:      top hashtags by frequency
 
-可用 demo.db(脱敏假数据) 开发验证；cookies 来了把 con 换成你自己的数据库路径即可。
-跑法: python3 -m framework.analysis.xhs_insights   (用 demo.db 演示)
+Develop and verify against demo.db (anonymized synthetic data); swap con for your own
+database path once you have real cookies.
+Usage: python3 -m framework.analysis.xhs_insights   (runs demo.db demo)
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from pathlib import Path
 
 
 def collect_rate_ranking(con, platform="xhs", top=10):
-    """收藏率排行 (collect/like)。小红书核心: 收藏率高 = '有用/想复看' = 长尾价值。"""
+    """Collect-rate ranking (saves/likes). RED's core signal: high collect-rate = "useful / worth revisiting" = long-tail value."""
     rows = con.execute("""
         SELECT lk.ref_id, ck.metric_value AS collect, lk.metric_value AS likes,
                ck.metric_value*1.0/lk.metric_value AS collect_per_like
@@ -33,7 +34,7 @@ def collect_rate_ranking(con, platform="xhs", top=10):
 
 
 def note_type_compare(con, platform="xhs"):
-    """图文 vs 视频: 各类型平均收藏对比 (两种笔记分发逻辑不同)。"""
+    """Image post vs video: average saves by note type (the two types follow different distribution logic)."""
     rows = con.execute("""
         SELECT json_extract(i.meta_json,'$.note_type') AS ntype,
                COUNT(DISTINCT i.item_id) AS n, AVG(ck.metric_value) AS avg_collect
@@ -44,7 +45,7 @@ def note_type_compare(con, platform="xhs"):
 
 
 def topic_frequency(con, platform="xhs", top=10):
-    """话题标签高频统计 (从 items.meta_json.tags)。"""
+    """Top hashtags by frequency (from items.meta_json.tags)."""
     c = Counter()
     for (meta,) in con.execute("SELECT meta_json FROM items WHERE platform=?", (platform,)):
         for t in (json.loads(meta or '{}').get('tags') or []):
@@ -55,24 +56,25 @@ def topic_frequency(con, platform="xhs", top=10):
 if __name__ == "__main__":
     db = Path(__file__).resolve().parent.parent / "demo.db"
     con = sqlite3.connect(str(db))
-    print("=== 小红书专精分析 (demo.db 演示) ===")
-    print("\n① 收藏率排行 top5 (collect/like · 小红书核心):")
+    print("=== Xiaohongshu platform-specific analysis (demo.db demo) ===")
+    print("\n① Collect-rate ranking top5 (saves/likes · RED core signal):")
     for r in collect_rate_ranking(con, top=5):
-        print(f"   {r['item']}: 收藏 {r['collect']} / 赞 {r['like']} = {r['collect_per_like']}")
-    print("\n② 图文 vs 视频 (平均收藏):")
+        print(f"   {r['item']}: saves {r['collect']} / likes {r['like']} = {r['collect_per_like']}")
+    print("\n② Image post vs video (average saves):")
     for r in note_type_compare(con):
-        print(f"   {r['type']}: n={r['n']}, 平均收藏={r['avg_collect']}")
-    print("\n③ 话题高频 top5:")
+        print(f"   {r['type']}: n={r['n']}, avg_saves={r['avg_collect']}")
+    print("\n③ Top hashtags top5:")
     for tag, n in topic_frequency(con, top=5):
-        print(f"   #{tag}: {n} 篇")
+        print(f"   #{tag}: {n} posts")
 
-    from framework.analysis import quant  # 通用分析层对 xhs 同样适用(走通用五表)
-    print("\n④ 通用定量 lens (quant, 跨平台复用):")
+    # the generic analysis layer works on xhs too — same 5-table schema
+    from framework.analysis import quant
+    print("\n④ Generic quant lens (cross-platform reuse):")
     d = quant.distribution(con, "xhs", "collect_count", "item")
     c = quant.concentration(con, "xhs", "collect_count", "item")
     if d and c:
-        print(f"   收藏分布: 中位 {d['median']:.0f} / p90 {d['p90']:.0f} / max {d['max']:.0f}")
-        print(f"   收藏集中度: HHI={c['HHI']} top3占比={c['top3_share']}")
+        print(f"   saves distribution: median {d['median']:.0f} / p90 {d['p90']:.0f} / max {d['max']:.0f}")
+        print(f"   saves concentration: HHI={c['HHI']} top3_share={c['top3_share']}")
 
     con.close()
-    print("\n✓ 专精分析(收藏率/类型/话题) + 通用分析(quant) 全部可用 (demo.db 验证)")
+    print("\n✓ Platform-specific analysis (collect-rate / type / topic) + generic quant all working (demo.db verified)")

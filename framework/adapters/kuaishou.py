@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
 """
-kuaishou.py — 快手 (Kuaishou) 数据源适配器
+kuaishou.py — Kuaishou source adapter
 
-⚠️ 真实性说明（已实测，2026-07）：
-快手 **游客态被服务端硬墙全面拦截**——
-- web 搜索/热搜/话题 API → HTTP 404 或 result:2 参数校验失败
-- m 站话题/发现页 → 404
-- App feed 游客 → 空响应
-- 分享页 `kuaishou.com/short-video/{id}` → HTTP 200 但为登录态 SPA，互动数 JS 渲染，HTML 无数据
-结论：**2026 年快手无可靠游客数据采集路径**（与抖音 feed 游客可用形成对比）。
+⚠️ Empirical notes (tested 2026-07):
+Kuaishou applies a **hard server-side wall for all guest/unauthenticated access**:
+- Web search / trending / topic APIs → HTTP 404 or result:2 (parameter validation failure)
+- Mobile-web topic and discovery pages → 404
+- App feed (guest) → empty response
+- Share page `kuaishou.com/short-video/{id}` → HTTP 200, but a login-gated SPA;
+  engagement counts are JS-rendered, HTML contains no data
 
-本适配器实现两种模式，诚实区分：
-1. fetch_feed() / fetch_hot() 游客发现：直接抛 AdapterFetchError 说明硬墙，
-   不伪造数据（遵守 prism 合规铁律：不造假）。
-2. fetch_by_ids(id_list) 种子模式：若用户提供已知快手视频 ID（如跨平台达人、或手动收集），
-   尝试解析游客分享页；若页面无数据则逐条标记 status=error，不填充假指标。
+Conclusion: **no reliable unauthenticated data collection path exists for Kuaishou as of 2026**
+(contrast with Douyin App feed, which is fully accessible as a guest).
+
+This adapter implements two modes, clearly distinguished:
+1. fetch_feed() / fetch_hot() — guest discovery: raises AdapterFetchError explaining the hard wall.
+   No fake data is generated (prism compliance rule: never fabricate).
+2. fetch_by_ids(id_list) — seed mode: when the caller provides known video IDs
+   (e.g. cross-platform creators or manually collected IDs), attempts to parse the guest share page.
+   If the page contains no data, each entry is marked status=error — no metrics are filled in.
 """
 from __future__ import annotations
 
@@ -48,33 +52,35 @@ def load_config(path: str | None = None) -> dict:
             return yaml.safe_load(f)
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"字段映射配置未找到: {p}\n"
-            f"请确保 framework/config/kuaishou_selectors.yml 存在，或设 KUAISHOU_SELECTORS_PATH。") from None
+            f"Field-mapping config not found: {p}\n"
+            f"Ensure framework/config/kuaishou_selectors.yml exists, or set KUAISHOU_SELECTORS_PATH.") from None
 
 
 _CFG = load_config()
 
-# 游客态硬墙统一提示
-_GUEST_WALL = ("快手游客态被服务端硬墙拦截(实测: web 404 / App 空响应 / 搜索 result:2 / "
-               "分享页 SPA 无数据)。2026 年快手无可靠免登录采集路径；"
-               "如需真数据请用登录态爬(MediaCrawler+mirage 已就绪，需小号扫码)。")
+# Shared error message for unauthenticated access attempts
+_GUEST_WALL = ("Kuaishou blocks all unauthenticated access server-side "
+               "(confirmed: web 404 / App empty response / search result:2 / share page SPA has no data). "
+               "No reliable guest data collection path exists for Kuaishou in 2026. "
+               "For real data, use an authenticated session (MediaCrawler+mirage is ready; requires a secondary account QR scan).")
 
 
 class KuaishouAdapter(SourceAdapter):
     platform = PLATFORM
-    capabilities = set()   # 游客发现不可用; 仅种子 ID 模式(人工提供)
+    capabilities = set()   # guest discovery unavailable; only seed-ID mode (caller-provided IDs)
 
     def __init__(self, rate_limiter=None, cookies: str | None = None):
-        """cookies: 登录态 Cookie 字符串(由 chrome_cookies.cookie_str 提供)。
-        提供后 fetch_feed(keywords=...) 走 OAuth graphql 搜索(破游客硬墙)；
-        不提供则保持游客发现硬墙抛错(诚实不造假，遵守 prism 合规铁律)。"""
+        """cookies: authenticated session cookie string (from chrome_cookies.cookie_str).
+        When provided, fetch_feed(keywords=...) uses the OAuth GraphQL search endpoint
+        (bypasses the guest hard wall). When omitted, guest discovery raises an error
+        (honest failure — no fabrication, per prism compliance rules)."""
         self.rl = rate_limiter or compliance.RateLimiter()
         self.cookies = cookies
 
-    # ---- 游客发现：硬墙，诚实抛错，不造假 ----
+    # ---- Guest discovery: hard wall, honest error, no fabrication ----
     def fetch_feed(self, segment: str = "", category: str = "", limit: int = 20,
                    keywords: list[str] | None = None):
-        """游客态无 cookies → 硬墙抛错；有 cookies → 登录态 graphql 搜索。"""
+        """No cookies → raises hard-wall error; with cookies → authenticated GraphQL search."""
         if not self.cookies:
             raise AdapterFetchError(_GUEST_WALL)
         return self._fetch_login_search(keywords or ([category] if category else []),
@@ -89,13 +95,13 @@ class KuaishouAdapter(SourceAdapter):
     def fetch_items(self, entity_id: str, limit: int = 20) -> Iterator[tuple[Item, list[Metric]]]:
         raise NotImplementedError(_GUEST_WALL)
 
-    # ---- 登录态：graphql 搜索(破游客硬墙) ----
+    # ---- Authenticated mode: GraphQL search (bypasses the guest hard wall) ----
     def _fetch_login_search(self, keywords: list[str], segment: str, category: str,
                             limit: int) -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
-        """登录态快手 OAuth graphql visionSearchWeb 关键词搜索。
+        """Authenticated Kuaishou OAuth GraphQL visionSearchWeb keyword search.
 
-        接口: POST https://www.kuaishou.com/graphql (需 Cookie + JSON body)。
-        返回结构容错解析: data.visionSearchWeb.result[].{author, photo, stats}。
+        Endpoint: POST https://www.kuaishou.com/graphql (requires Cookie + JSON body).
+        Response parsing: data.visionSearchWeb.result[].{author, photo, stats} with best-effort fault tolerance.
         """
         if not keywords:
             return []
@@ -110,7 +116,7 @@ class KuaishouAdapter(SourceAdapter):
         }
         if self.cookies:
             headers["Cookie"] = self.cookies
-        # 快手 web graphql visionSearchWeb 标准 query
+        # Standard Kuaishou web GraphQL visionSearchWeb query
         query = (
             "query visionSearchWeb($keyword: String, $page: Int, $pageSize: Int) {"
             "  visionSearchWeb(keyword: $keyword, page: $page, pageSize: $pageSize) {"
@@ -138,7 +144,7 @@ class KuaishouAdapter(SourceAdapter):
                         req, timeout=15, context=ctx).read().decode("utf-8", "ignore")
                     data = json.loads(raw)
                 except Exception as e:
-                    print(f"[kuaishou] 登录态搜索 '{kw}' p{page} 失败: {e}")
+                    print(f"[kuaishou] authenticated search '{kw}' page {page} failed: {e}")
                     break
                 res = (data.get("data") or {}).get("visionSearchWeb") or {}
                 items = res.get("result") or []
@@ -162,7 +168,7 @@ class KuaishouAdapter(SourceAdapter):
                     st = it.get("stats") or {}
                     metrics = []
                     for mname, key in _CFG["metrics"].items():
-                        # stats 键可能是 likeCount 等(KG风格)
+                        # stats keys may follow KG-style camelCase (e.g. likeCount)
                         val = st.get(key)
                         if val is not None:
                             metrics.append(Metric(PLATFORM, "item", vid, mname, float(val)))
@@ -174,15 +180,15 @@ class KuaishouAdapter(SourceAdapter):
                     if len(out) >= limit:
                         break
                 page += 1
-                if page > 5:          # 登录态也控页，防失控
+                if page > 5:          # cap pages even in authenticated mode to prevent runaway fetching
                     break
                 time.sleep(random.uniform(1, 2))
         return out[:limit]
 
-    # ---- 种子 ID 模式：用户已知视频 ID，游客页解析(尽力) ----
+    # ---- Seed-ID mode: caller-provided video IDs, best-effort guest share page parsing ----
     def fetch_by_ids(self, ids: list[str], segment: str = "",
                      category: str = "") -> list[tuple[Entity, Item, list[Metric], list[Text]]]:
-        """已知快手视频 ID 列表 → 解析游客分享页。若页面无数据则标记 error，不填假指标。"""
+        """Known Kuaishou video ID list → parse guest share pages. If a page has no data, mark status=error — no fake metrics."""
         out: list[tuple[Entity, Item, list[Metric], list[Text]]] = []
         ctx = ssl.create_default_context()
         ctx.check_hostname = False
@@ -199,7 +205,7 @@ class KuaishouAdapter(SourceAdapter):
                 it = Item(PLATFORM, vid, f"err_{vid}", "video", status="error")
                 out.append((ent, it, [], []))
                 continue
-            # 分享页为登录态 SPA，互动数 JS 渲染 → 通常解析不到
+            # Share page is a login-gated SPA; engagement counts are JS-rendered — typically not parseable
             counts = dict(re.findall(r'"(likeCount|commentCount|viewCount|shareCount)"\s*:\s*(\d+)', html))
             clean_user = compliance.scrub_user({})
             author_id = clean_user.get("anon_id", f"ks_{vid}")

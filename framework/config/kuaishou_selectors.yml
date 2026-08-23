@@ -1,8 +1,8 @@
-# 快手 (Kuaishou) 字段映射配置
-# ⚠️ 游客态硬墙: 分享页为登录态 SPA，互动数 JS 渲染，HTML 通常无数据。
-# 仅种子 ID 模式(fetch_by_ids)尝试解析，无数据时指标留空(不造假)。
+# Kuaishou field mapping
+# Guests are hard-blocked: the share page is a login-gated SPA and engagement counts are rendered by JS, so the HTML is usually empty.
+# Only seed-ID mode (fetch_by_ids) attempts a parse; when nothing is there the metrics stay empty rather than fabricated.
 
-# 分享页可能命中的 JSON 字段名 → 统一指标名
+# JSON fields the share page may expose -> canonical metric names
 metrics:
   like_count: likeCount
   comment_count: commentCount

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""test_store.py — 落库层测试 (upsert 覆盖 / metric 追加 / None 跳过 / counts)。离线。"""
+"""test_store.py — Storage layer tests (upsert overwrite / metric append / None skip / table counts). Offline."""
 from dataclasses import replace
 
 from framework.adapter import Entity, Item, Metric, Text
@@ -11,7 +11,7 @@ def _store(tmp_path):
 
 
 def test_upsert_entity_overwrites(tmp_path):
-    """同主键 (platform, entity_id) 重复 upsert = 覆盖，不增行。"""
+    """Duplicate upsert on the same primary key (platform, entity_id) overwrites — does not add a row."""
     st = _store(tmp_path)
     e = Entity("xhs", "u1", "author", name="old")
     st.upsert_entity(e)
@@ -22,7 +22,7 @@ def test_upsert_entity_overwrites(tmp_path):
 
 
 def test_add_metric_appends(tmp_path):
-    """metrics 是长表：同 ref_id 落两次得两行 (支持时序)。"""
+    """metrics is a log table: writing the same ref_id twice yields two rows (enables time-series)."""
     st = _store(tmp_path)
     st.add_metric(Metric("xhs", "item", "i1", "like_count", 100))
     st.add_metric(Metric("xhs", "item", "i1", "like_count", 200))
@@ -34,7 +34,7 @@ def test_add_metric_appends(tmp_path):
 
 
 def test_add_metric_skips_none(tmp_path):
-    """metric_value=None 不落空行 (拿不到的指标跳过)。"""
+    """metric_value=None must not write an empty row (unavailable metrics are skipped)."""
     st = _store(tmp_path)
     st.add_metric(Metric("xhs", "item", "i1", "like_count", None))
     assert st.counts()["metrics"] == 0
@@ -42,7 +42,7 @@ def test_add_metric_skips_none(tmp_path):
 
 
 def test_counts_all_tables(tmp_path):
-    """五表计数各自正确。"""
+    """Row counts across all 5 tables are correct."""
     st = _store(tmp_path)
     st.upsert_entity(Entity("xhs", "u1", "author"))
     st.upsert_item(Item("xhs", "i1", "u1", "note", title="t"))

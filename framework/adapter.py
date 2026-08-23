@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """
-adapter.py — 数据源适配器接口 + 通用数据契约
+adapter.py — Source adapter interface + universal data contract
 
-核心思想：
-    采集层与平台解耦。每个平台 (YouTube/TikTok/小红书/电商…) 写一个
-    继承 SourceAdapter 的类，把"平台特定的拉数据逻辑"翻译成统一的
-    Entity / Item / Metric / Text 数据契约。落库逻辑 (store.py) 只写一次，
-    所有平台共用。
+Core idea:
+    The collection layer is decoupled from any specific platform. Each platform
+    (YouTube / TikTok / XHS / e-commerce …) provides one class that inherits
+    SourceAdapter and translates platform-specific fetch logic into the shared
+    Entity / Item / Metric / Text data contract. The persistence layer (store.py)
+    is written once and shared by all platforms.
 
-加一个新平台 = 3 步：
-    1. 在 framework/adapters/ 新建 xxx.py
-    2. 继承 SourceAdapter，实现 fetch_entity + fetch_items (必须)
-    3. 按需实现 fetch_comments / fetch_transcript (可选，声明在 capabilities)
+Adding a new platform — 3 steps:
+    1. Create framework/adapters/xxx.py
+    2. Inherit SourceAdapter; implement fetch_entity + fetch_items (required)
+    3. Optionally implement fetch_comments / fetch_transcript (declare in capabilities)
 
-数据源抽象层：把各平台数据统一映射到通用五表契约。
+Data source abstraction: maps each platform's raw data to the universal 5-table schema.
 """
 from __future__ import annotations
 
@@ -22,26 +23,27 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 # ============================================================
-# 通用数据契约 — 对应 schema.sql 的五张表
-# 用 dataclass 而非裸 dict：字段拼写错会在构造时报错，不会静默写错列
+# Universal data contract — maps to the 5 tables in schema.sql
+# Dataclasses instead of raw dicts: typos in field names raise at construction
+# time rather than silently writing to the wrong column.
 # ============================================================
 
 @dataclass
 class Entity:
-    """频道 / 账号 / 卖家 — 对应 entities 表"""
+    """Channel / account / seller — maps to the entities table."""
     platform: str
     entity_id: str
     entity_type: str                       # channel / account / seller
     name: str = ""
-    segment: str = ""                      # 语言/地区/研究分段
-    category: str = ""                     # 调性/品类
-    profile: dict = field(default_factory=dict)   # 平台特定字段 → profile_json
+    segment: str = ""                      # language / region / research segment
+    category: str = ""                     # content style / category
+    profile: dict = field(default_factory=dict)   # platform-specific fields → profile_json
     status: str = "ok"
 
 
 @dataclass
 class Item:
-    """视频 / 帖子 / 笔记 / 商品 — 对应 items 表"""
+    """Video / post / note / product — maps to the items table."""
     platform: str
     item_id: str
     entity_id: str
@@ -51,13 +53,13 @@ class Item:
     published_at: str = ""
     segment: str = ""
     category: str = ""
-    meta: dict = field(default_factory=dict)      # 平台特定字段 → meta_json
+    meta: dict = field(default_factory=dict)      # platform-specific fields → meta_json
     status: str = "ok"
 
 
 @dataclass
 class Metric:
-    """任意数值指标 — 对应 metrics 表 (长表，支持时序)"""
+    """Any numeric metric — maps to the metrics table (EAV long table, time-series capable)."""
     platform: str
     scope: str                             # entity / item
     ref_id: str
@@ -67,7 +69,7 @@ class Metric:
 
 @dataclass
 class Text:
-    """评论 / 字幕 / 描述 — 对应 texts 表"""
+    """Comment / transcript / description — maps to the texts table."""
     platform: str
     scope: str                             # entity / item
     ref_id: str
@@ -75,55 +77,56 @@ class Text:
     content: str
     author: str = ""
     lang: str = ""
-    extra: dict = field(default_factory=dict)     # 点赞/时间码/回复层级 → extra_json
+    extra: dict = field(default_factory=dict)     # likes / timestamps / reply depth → extra_json
 
 
 # ============================================================
-# 适配器抽象基类
+# Adapter abstract base class
 # ============================================================
 
 class SourceAdapter(ABC):
-    """所有平台适配器的基类。
+    """Base class for all platform adapters.
 
-    platform     : 平台标识，会写进每条数据的 platform 列
-    capabilities : 本适配器支持哪些采集维度。上层 collector 据此决定能不能跑。
-                   合法值: entities / items / comments / transcript
+    platform     : platform identifier written into the platform column of every row
+    capabilities : which collection dimensions this adapter supports; the caller
+                   checks this before dispatching.
+                   Valid values: entities / items / comments / transcript
     """
     platform: str = "unknown"
     capabilities: set[str] = set()
 
-    # ---- 必须实现 ----
+    # ---- required ----
 
     @abstractmethod
     def fetch_entity(self, seed: dict) -> tuple[Entity, list[Metric]]:
-        """拉单个实体的 profile + 指标。
+        """Fetch profile + snapshot metrics for a single entity.
 
-        seed: 种子信息 (至少含 entity_id / handle，可带 segment/category)
-        返回: (Entity, [该实体的快照指标，如 subs/video_count])
-        失败时返回 status='error' 的 Entity，不要抛异常吞掉整批。
+        seed: seed dict (must contain at least entity_id / handle; may include segment/category)
+        Returns: (Entity, [snapshot metrics for this entity, e.g. subs/video_count])
+        On failure, return an Entity with status='error' — do not raise and swallow the whole batch.
         """
         ...
 
     @abstractmethod
     def fetch_items(self, entity_id: str, limit: int = 20
                     ) -> Iterator[tuple[Item, list[Metric]]]:
-        """拉某实体的条目 + 各自指标 (生成器，边拉边落库省内存)。
+        """Fetch items + per-item metrics for an entity (generator — store as you go to save memory).
 
-        yield: (Item, [该条目的指标，如 view/like/comment_count])
+        Yields: (Item, [metrics for this item, e.g. view/like/comment_count])
         """
         ...
 
-    # ---- 可选实现 (默认不支持，子类按需覆盖) ----
+    # ---- optional (not supported by default; override as needed) ----
 
     def fetch_comments(self, item_id: str, limit: int = 100) -> list[Text]:
-        """拉某条目的评论 (text_type='comment')。"""
-        raise NotImplementedError(f"{self.platform} 适配器未实现评论采集")
+        """Fetch comments for an item (text_type='comment')."""
+        raise NotImplementedError(f"{self.platform} adapter does not support comment collection")
 
     def fetch_transcript(self, item_id: str) -> list[Text]:
-        """拉某条目的字幕/转写 (text_type='transcript')。"""
-        raise NotImplementedError(f"{self.platform} 适配器未实现字幕采集")
+        """Fetch subtitles / transcript for an item (text_type='transcript')."""
+        raise NotImplementedError(f"{self.platform} adapter does not support transcript collection")
 
-    # ---- 工具 ----
+    # ---- utilities ----
 
     def supports(self, capability: str) -> bool:
         return capability in self.capabilities
