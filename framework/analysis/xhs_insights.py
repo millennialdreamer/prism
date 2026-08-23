@@ -23,14 +23,15 @@ def collect_rate_ranking(con, platform="xhs", top=10):
     """Collect-rate ranking (saves/likes). RED's core signal: high collect-rate = "useful / worth revisiting" = long-tail value."""
     rows = con.execute("""
         SELECT lk.ref_id, ck.metric_value AS collect, lk.metric_value AS likes,
-               ck.metric_value*1.0/lk.metric_value AS collect_per_like
+               ck.metric_value*1.0/lk.metric_value AS collect_per_like, it.title
         FROM metrics lk JOIN metrics ck
           ON lk.platform=ck.platform AND lk.ref_id=ck.ref_id
+        LEFT JOIN items it ON it.platform=lk.platform AND it.item_id=lk.ref_id
         WHERE lk.platform=? AND lk.metric_name='like_count'
           AND ck.metric_name='collect_count' AND lk.metric_value>0
         ORDER BY collect_per_like DESC LIMIT ?""", (platform, top)).fetchall()
     return [{"item": r[0], "collect": int(r[1]), "like": int(r[2]),
-             "collect_per_like": round(r[3], 2)} for r in rows]
+             "collect_per_like": round(r[3], 2), "title": r[4] or ""} for r in rows]
 
 
 def note_type_compare(con, platform="xhs"):

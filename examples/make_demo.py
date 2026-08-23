@@ -15,17 +15,46 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from framework.adapters.xhs import note_to_records  # noqa: E402
 from framework.store import Store  # noqa: E402
 
-# Synthetic notes (mirroring Xiaohongshu note structure, entirely fake data)
+# Synthetic notes. The numbers are fabricated but the *pattern* is real: guides and
+# tutorials get saved more than they get liked, while emotional/aesthetic posts collect
+# likes and almost no saves. That gap is the whole point of ranking by collect-rate.
+_SPECS = [
+    # (title, tag, kind, likes, saves, comments, shares)
+    ("How to pick a rice cooker without overpaying", "kitchen", "guide",     820,  1490,  93,  210),
+    ("12 museums in the city that are free on Sundays", "citylife", "guide", 1240,  1980, 141,  330),
+    ("Beginner sourdough: the whole schedule on one page", "baking", "guide", 2100, 2610, 268,  455),
+    ("Every visa document I needed, in order", "paperwork", "guide",          640,  1520,  88,  190),
+    ("Reading a rental contract line by line", "housing", "guide",            910,  1655, 122,  240),
+    ("Cheap knife sharpening that actually works", "kitchen", "guide",        780,   940,  61,  105),
+    ("Weeknight dinners I rotate through", "cooking", "mixed",               3050,  1830, 402,  260),
+    ("What I pack for a 3-day trip", "travel", "mixed",                      2680,  1470, 351,  198),
+    ("Desk setup after four rebuilds", "workspace", "mixed",                 4100,  2050, 512,  305),
+    ("Coffee gear I stopped using", "coffee", "mixed",                       2240,  1120, 289,  144),
+    ("Small apartment storage that survived a year", "housing", "mixed",     3320,  1660, 377,  221),
+    ("Grocery run, no plan, mild regret", "cooking", "mixed",                1980,   790, 233,   96),
+    ("My cat discovered the printer", "pets", "emotional",                  15200,   910, 1840,  620),
+    ("Sunset from the window I complain about", "citylife", "emotional",      8700,   430,  902,  310),
+    ("Six months of gym, one photo", "fitness", "emotional",                 11400,   680, 1355,  480),
+    ("The dog waits at the same spot every day", "pets", "emotional",         9600,   520, 1010,  360),
+    ("Rain on the last day of the trip", "travel", "emotional",              7300,   395,  815,  268),
+    ("Finally finished the sweater", "craft", "emotional",                    6100,   740,  690,  212),
+    ("Morning light in an empty cafe", "coffee", "emotional",                 5400,   310,  588,  175),
+    ("A very ordinary Tuesday", "citylife", "emotional",                      4200,   260,  455,  140),
+]
+
 DEMO_NOTES = [
-    {"noteId": f"demo{i:02d}", "type": ["image", "video"][i % 2],
-     "title": f"示例笔记 {i} · 干货分享", "desc": f"正文内容 {i} #美食[话题]# #探店[话题]#",
+    {"noteId": f"demo{i:02d}",
+     # guides skew to image posts (easier to re-read); emotional posts skew to video
+     "type": "image" if kind == "guide" else ("video" if kind == "emotional" else ["image", "video"][i % 2]),
+     "title": title,
+     "desc": f"{title} #{tag}[话题]#",
      "time": 1700000000 + i * 86400,
-     "user": {"userId": f"u{i % 5}", "nickname": f"虚构博主{i % 5}", "fans": 1000 * (i % 5 + 1)},
-     "interactInfo": {"likedCount": str(100 * (i + 1)), "collectedCount": str(220 * (i + 1)),
-                      "commentCount": str(10 * (i + 1)), "shareCount": str(5 * i)},
+     "user": {"userId": f"u{i % 5}", "nickname": f"creator{i % 5}", "fans": 1000 * (i % 5 + 1)},
+     "interactInfo": {"likedCount": str(likes), "collectedCount": str(saves),
+                      "commentCount": str(comments), "shareCount": str(shares)},
      "imageList": [{"urlDefault": f"http://demo.local/cover{i}.jpg"}],
-     "tagList": [{"name": "美食"}, {"name": "探店"}]}
-    for i in range(20)
+     "tagList": [{"name": tag}, {"name": kind}]}
+    for i, (title, tag, kind, likes, saves, comments, shares) in enumerate(_SPECS)
 ]
 
 

@@ -65,6 +65,34 @@ copy(JSON.stringify(document.cookie.split('; ').map(c => {
 
 ## 🚀 快速开始
 
+### 30 秒看效果（零配置、不联网）
+
+```bash
+pip install -e ".[forecast]"
+prism demo
+```
+
+约一秒后输出：
+
+```
+① Collect-rate ranking (save/like — Prism's core signal):
+    2.38  save   1520 / like    640   Every visa document I needed, in order
+    1.82  save   1655 / like    910   Reading a rental contract line by line
+    1.82  save   1490 / like    820   How to pick a rice cooker without overpaying
+     1.6  save   1980 / like   1240   12 museums in the city that are free on Sundays
+    1.24  save   2610 / like   2100   Beginner sourdough: the whole schedule on one page
+
+② By content type (avg saves):
+   image    n=9    avg_save=1748
+   video    n=11   avg_save=693
+
+③ Save distribution: n=20 median=940 p90=1980 max=2610
+④ Save concentration: HHI=657 top3-share=0.284
+```
+
+排在收藏率前列的**全是攻略类**。同一批数据改按点赞排，出来的是猫和日落——两份完全不同的榜单。这就是 Prism 坚持按收藏率排序的理由。
+
+
 ```python
 # 1) 纯解析(无需 cookies,可用 mock HTML 测试)
 from framework.adapters.xhs import parse_initial_state, extract_note, note_to_records
