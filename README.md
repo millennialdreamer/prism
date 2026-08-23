@@ -1,5 +1,10 @@
 # Prism
 
+<p align="center">
+  <img src="docs/assets/social-preview.png" alt="Prism — the analysis layer for social content. Ranks by save-rate, not likes." width="840">
+</p>
+
+
 > **One content stream in, multidimensional insights out.**
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)

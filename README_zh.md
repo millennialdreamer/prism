@@ -1,5 +1,10 @@
 # Prism · 棱镜
 
+<p align="center">
+  <img src="docs/assets/social-preview.png" alt="Prism — the analysis layer for social content. Ranks by save-rate, not likes." width="840">
+</p>
+
+
 > 🇬🇧 English: [README.md](./README.md)
 
 **平台无关的内容调研框架** — 一束内容数据射入，多维洞察透出（定量 / 情感 / 时序 / 预测）。
