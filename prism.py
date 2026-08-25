@@ -107,7 +107,8 @@ class Insights:
 def _print_report(ins: Insights) -> None:
     print("① Collect-rate ranking (save/like — Prism's core signal):")
     for r in ins.collect_rate_ranking(top=5):
-        title = (r.get("title") or "")[:46]
+        raw = r.get("title") or ""
+        title = raw if len(raw) <= 46 else raw[:45] + "…"
         print(f"   {r['collect_per_like']:>5}  save {r['collect']:>6} / like {r['like']:>6}   {title}")
     nt = ins.note_type_compare()
     if nt:

@@ -67,13 +67,20 @@ prism demo                                     # analysis lenses on bundled anon
 
 Which prints, in about a second:
 
+<p align="center">
+  <img src="docs/assets/demo.svg" alt="Terminal recording of prism demo: a collect-rate ranking where every top result is a guide, followed by content-type, distribution and concentration breakdowns." width="782">
+</p>
+
+<details>
+<summary>Same output as copyable text</summary>
+
 ```
 ① Collect-rate ranking (save/like — Prism's core signal):
     2.38  save   1520 / like    640   Every visa document I needed, in order
     1.82  save   1655 / like    910   Reading a rental contract line by line
     1.82  save   1490 / like    820   How to pick a rice cooker without overpaying
-     1.6  save   1980 / like   1240   12 museums in the city that are free on Sundays
-    1.24  save   2610 / like   2100   Beginner sourdough: the whole schedule on one page
+     1.6  save   1980 / like   1240   12 museums in the city that are free on Sunda…
+    1.24  save   2610 / like   2100   Beginner sourdough: the whole schedule on one…
 
 ② By content type (avg saves):
    image    n=9    avg_save=1748
@@ -82,6 +89,8 @@ Which prints, in about a second:
 ③ Save distribution: n=20 median=940 p90=1980 max=2610
 ④ Save concentration: HHI=657 top3-share=0.284
 ```
+
+</details>
 
 Every post at the top of that ranking is a *guide*. Sort the same rows by likes instead and
 you get cat photos and sunsets — different list, different conclusions. That gap is the

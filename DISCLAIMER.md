@@ -1,6 +1,50 @@
-# 免责声明 · Disclaimer
+# Disclaimer · 免责声明
 
-> 中文在前，English below.
+> English first, 中文在后.
+
+---
+
+## English
+
+**Prism** is provided for **learning, research and personal content analysis only.**
+
+### Terms of use
+
+- This project is **for study and reference only. Commercial use is prohibited.**
+- Users are responsible for complying with the Terms of Service and `robots` rules of any target
+  platform, as well as all applicable laws in their jurisdiction (including, where relevant,
+  China's Cybersecurity Law, Data Security Law and PIPL).
+- Users must keep request rates modest (a slow-by-default `compliance.RateLimiter` is built in)
+  and **must not** use this project for large-scale scraping, commercial harvesting, or anything
+  that places a burden on the target platform.
+- **All consequences of use are the user's own. The project and its author accept no liability
+  whatsoever for any legal consequences arising from use of this code.**
+- Before you start, understand where the legal line sits. The community-maintained
+  [list of Chinese web-scraping prosecutions](https://github.com/HiddenStrawberry/Crawler_Illegal_Cases_In_China)
+  is a good primer.
+
+### Scope boundary (important)
+
+- Prism is an **analysis layer**. Its value is the universal 5-table schema and the
+  cross-platform analytics built on top of it. Data may come from the bundled adapters — or from
+  any external export (e.g. a CSV/JSON dump produced by a third-party crawler).
+- **Prism does not implement, vendor or ship any anti-bot signature bypass, nor any
+  circumvention of platform security measures.** Adapters target publicly reachable endpoints
+  only. If a platform requires circumventing its protections to obtain data, that is explicitly
+  out of scope.
+
+### Data & privacy
+
+- No personal sensitive data is stored or redistributed: user IDs are irreversibly salted-hashed
+  before storage, and nickname / avatar / phone / IP fields are dropped (see `compliance.py`).
+- Credentials (cookies, keys) must never be committed — `.gitignore` blocks them.
+- All analysis runs locally; LLM-based analysis uses a user-configured local endpoint and uploads
+  nothing to third parties.
+
+### License
+
+The code is MIT-licensed, but **responsibility for how the data is used does not transfer with
+the code** — it stays with whoever runs the tool.
 
 ---
 
@@ -38,44 +82,3 @@
 ### 开源协议
 
 代码以 MIT 协议开源，但 **数据使用的责任不随代码转移** —— 使用工具的人自负其责。
-
----
-
-## English
-
-**Prism** is provided for **learning, research and personal content analysis only.**
-
-### Terms of use
-
-- This project is **for study and reference only. Commercial use is prohibited.**
-- Users are responsible for complying with the Terms of Service and `robots` rules of any target
-  platform, as well as all applicable laws in their jurisdiction (including, where relevant,
-  China's Cybersecurity Law, Data Security Law and PIPL).
-- Users must keep request rates modest (a slow-by-default `compliance.RateLimiter` is built in)
-  and **must not** use this project for large-scale scraping, commercial harvesting, or anything
-  that places a burden on the target platform.
-- **All consequences of use are the user's own. The project and its author accept no liability
-  whatsoever for any legal consequences arising from use of this code.**
-
-### Scope boundary (important)
-
-- Prism is an **analysis layer**. Its value is the universal 5-table schema and the
-  cross-platform analytics built on top of it. Data may come from the bundled adapters — or from
-  any external export (e.g. a CSV/JSON dump produced by a third-party crawler).
-- **Prism does not implement, vendor or ship any anti-bot signature bypass, nor any
-  circumvention of platform security measures.** Adapters target publicly reachable endpoints
-  only. If a platform requires circumventing its protections to obtain data, that is explicitly
-  out of scope.
-
-### Data & privacy
-
-- No personal sensitive data is stored or redistributed: user IDs are irreversibly salted-hashed
-  before storage, and nickname / avatar / phone / IP fields are dropped (see `compliance.py`).
-- Credentials (cookies, keys) must never be committed — `.gitignore` blocks them.
-- All analysis runs locally; LLM-based analysis uses a user-configured local endpoint and uploads
-  nothing to third parties.
-
-### License
-
-The code is MIT-licensed, but **responsibility for how the data is used does not transfer with
-the code** — it stays with whoever runs the tool.

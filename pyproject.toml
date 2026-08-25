@@ -61,6 +61,9 @@ ignore = ["E501"]   # line length is handled by the formatter
 ignore_missing_imports = true   # third-party packages without type stubs are fine
 warn_redundant_casts = true
 warn_unused_ignores = true
+# Without this, `mypy .` dies with "Duplicate module" for anyone who has ever
+# run a build — build/lib/ holds a second copy of every module.
+exclude = "^(build|dist)/"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
