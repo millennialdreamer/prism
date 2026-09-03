@@ -1,6 +1,6 @@
 [project]
 name = "prism-insights"
-version = "0.3.0"
+version = "0.4.0"
 description = "The analysis layer for social content — one schema across Xiaohongshu, Bilibili, Douyin and Kuaishou. Ranks by save-rate, not likes."
 keywords = ["social-media", "content-analysis", "xiaohongshu", "bilibili", "douyin", "kuaishou", "analytics", "data-analysis", "rednote"]
 readme = "README.md"
