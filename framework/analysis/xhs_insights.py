@@ -22,14 +22,37 @@ from pathlib import Path
 def collect_rate_ranking(con, platform="xhs", top=10):
     """Collect-rate ranking (saves/likes). RED's core signal: high collect-rate = "useful / worth revisiting" = long-tail value."""
     rows = con.execute("""
-        SELECT lk.ref_id, ck.metric_value AS collect, lk.metric_value AS likes,
-               ck.metric_value*1.0/lk.metric_value AS collect_per_like, it.title
-        FROM metrics lk JOIN metrics ck
-          ON lk.platform=ck.platform AND lk.ref_id=ck.ref_id
-        LEFT JOIN items it ON it.platform=lk.platform AND it.item_id=lk.ref_id
-        WHERE lk.platform=? AND lk.metric_name='like_count'
-          AND ck.metric_name='collect_count' AND lk.metric_value>0
-        ORDER BY collect_per_like DESC LIMIT ?""", (platform, top)).fetchall()
+        WITH paired_snapshots AS (
+            SELECT lk.ref_id,
+                   ck.metric_value AS collect,
+                   lk.metric_value AS likes,
+                   lk.captured_at,
+                   lk.id AS like_metric_id,
+                   ck.id AS collect_metric_id
+            FROM metrics lk
+            JOIN metrics ck
+              ON lk.platform=ck.platform
+             AND lk.ref_id=ck.ref_id
+             AND lk.scope=ck.scope
+             AND lk.captured_at=ck.captured_at
+            WHERE lk.platform=?
+              AND lk.scope='item'
+              AND lk.metric_name='like_count'
+              AND ck.metric_name='collect_count'
+              AND lk.metric_value>0
+        ), latest_paired AS (
+            SELECT *, ROW_NUMBER() OVER (
+                PARTITION BY ref_id
+                ORDER BY captured_at DESC, like_metric_id DESC, collect_metric_id DESC
+            ) AS rn
+            FROM paired_snapshots
+        )
+        SELECT p.ref_id, p.collect, p.likes,
+               p.collect*1.0/p.likes AS collect_per_like, it.title
+        FROM latest_paired p
+        LEFT JOIN items it ON it.platform=? AND it.item_id=p.ref_id
+        WHERE p.rn=1
+        ORDER BY collect_per_like DESC LIMIT ?""", (platform, platform, top)).fetchall()
     return [{"item": r[0], "collect": int(r[1]), "like": int(r[2]),
              "collect_per_like": round(r[3], 2), "title": r[4] or ""} for r in rows]
 
@@ -37,11 +60,21 @@ def collect_rate_ranking(con, platform="xhs", top=10):
 def note_type_compare(con, platform="xhs"):
     """Image post vs video: average saves by note type (the two types follow different distribution logic)."""
     rows = con.execute("""
+        WITH latest_collect AS (
+            SELECT ref_id, metric_value,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY ref_id ORDER BY captured_at DESC, id DESC
+                   ) AS rn
+            FROM metrics
+            WHERE platform=? AND scope='item' AND metric_name='collect_count'
+        )
         SELECT json_extract(i.meta_json,'$.note_type') AS ntype,
-               COUNT(DISTINCT i.item_id) AS n, AVG(ck.metric_value) AS avg_collect
-        FROM items i JOIN metrics ck
-          ON ck.platform=i.platform AND ck.ref_id=i.item_id AND ck.metric_name='collect_count'
-        WHERE i.platform=? GROUP BY ntype""", (platform,)).fetchall()
+               COUNT(*) AS n, AVG(c.metric_value) AS avg_collect
+        FROM items i
+        JOIN latest_collect c
+          ON c.ref_id=i.item_id AND c.rn=1
+        WHERE i.platform=?
+        GROUP BY ntype""", (platform, platform)).fetchall()
     return [{"type": r[0], "n": r[1], "avg_collect": round(r[2] or 0)} for r in rows]
 
 

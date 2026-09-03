@@ -28,7 +28,8 @@ turning raw pulls into structured, comparable, exportable insight. Prism is that
 - **Built for** technical operators, indie developers and small data teams who want to *own*
   their data, not rent a black-box dashboard.
 - **Bring your own data.** Prism speaks a universal 5-table schema — use the built-in adapters,
-  a MediaCrawler export, or any source you like.
+  a [MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) export, or any source you like
+  ([see below](#bring-your-own-data)).
 - **Why not a SaaS tool?** Listening suites are closed, siloed per platform and priced for
   brands. Prism is open, cross-platform under *one* schema, and fully self-hostable.
 
@@ -105,6 +106,35 @@ ins.collect_rate_ranking(top=5)               # ranked by save-rate — the core
 ```
 
 > `pip install prism-insights` — coming to PyPI.
+
+## Bring your own data
+
+The adapters are one way to fill the schema, not the only one. If you already have
+rows — a MediaCrawler export, a CSV from a colleague, your own scraper's output —
+import them and the entire analysis layer works on them unchanged:
+
+```python
+from framework.store import Store
+from framework.importers import import_csv
+
+store = Store("research.db")
+import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
+# {'items': 1204, 'metrics': 4816, 'texts': 1180, 'entities': 87, 'skipped': 0}
+```
+
+Presets ship for MediaCrawler's Xiaohongshu and Bilibili exports. For anything else,
+describe your columns once:
+
+```python
+from framework.importers import import_rows, FieldMap
+
+import_rows(store, rows, platform="my_platform", mapping=FieldMap(
+    item_id="post_id", title="headline", author_id="user",
+    metrics={"like_count": "likes", "collect_count": "saves"}))
+```
+
+Author IDs are salt-hashed on the way in, the same as the adapters do it — importing
+isn't a side door around the anonymization.
 
 ## Architecture
 

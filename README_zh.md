@@ -16,7 +16,7 @@
 开源世界已经有很成熟的**采集器**，真正缺的是采集器*之上*那一层 —— 把原始抓取变成结构化、可对比、可导出的洞察。Prism 就是这层分析层。
 
 - **面向**：想*自己掌控*数据、而非租用黑盒面板的技术型运营、独立开发者、中小数据团队。
-- **数据自带**：Prism 讲一套通用五表，喂它内置 adapter、MediaCrawler 导出或任意来源都行。
+- **数据自带**：Prism 讲一套通用五表，喂它内置 adapter、[MediaCrawler](https://github.com/NanmiCoder/MediaCrawler) 导出或任意来源都行（见下方「自带数据」）。
 - **为什么不用 SaaS**：商业工具闭源、按平台割裂、按品牌定价；Prism 开源、*一套*统一口径跨平台、可完全私有化部署。
 
 ---
@@ -126,6 +126,32 @@ batch = adapter.fetch_feed(limit=10)                     # [(entity, item, metri
 ```
 
 ---
+
+## 自带数据
+
+内置 adapter 只是填充 schema 的一种方式，不是唯一方式。手里已经有数据了——MediaCrawler
+导出、同事发来的 CSV、自己爬虫的产出——导进来，整个分析层照样零改动跑：
+
+```python
+from framework.store import Store
+from framework.importers import import_csv
+
+store = Store("research.db")
+import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
+# {'items': 1204, 'metrics': 4816, 'texts': 1180, 'entities': 87, 'skipped': 0}
+```
+
+预设内置了 MediaCrawler 的小红书和 B 站导出格式。其他格式，把列名描述一次就行：
+
+```python
+from framework.importers import import_rows, FieldMap
+
+import_rows(store, rows, platform="my_platform", mapping=FieldMap(
+    item_id="post_id", title="headline", author_id="user",
+    metrics={"like_count": "likes", "collect_count": "saves"}))
+```
+
+作者 ID 入库前一样走加盐哈希——导入不是绕开脱敏的后门。
 
 ## 🏗️ 架构
 

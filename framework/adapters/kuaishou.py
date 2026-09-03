@@ -62,7 +62,8 @@ _CFG = load_config()
 _GUEST_WALL = ("Kuaishou blocks all unauthenticated access server-side "
                "(confirmed: web 404 / App empty response / search result:2 / share page SPA has no data). "
                "No reliable guest data collection path exists for Kuaishou in 2026. "
-               "For real data, use an authenticated session (MediaCrawler+mirage is ready; requires a secondary account QR scan).")
+               "Pass an authenticated session cookie, or import data you already have "
+               "(see framework.importers.import_rows).")
 
 
 class KuaishouAdapter(SourceAdapter):
