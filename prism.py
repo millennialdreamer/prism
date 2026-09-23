@@ -9,11 +9,14 @@ prism — high-level one-call API.
 
     ins = prism.analyze("xhs", chrome_profile="Default", limit=10)   # XHS needs login cookies
 
+    summary = prism.judge("prism.db", "mycard.yml")    # scorecard → typed judgments
+
 Wraps the adapter → store → analysis pipeline so casual users never touch the internals.
 Power users can still drop down to framework.adapters / framework.analysis directly.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 
 from framework.analysis import quant, xhs_insights
@@ -100,8 +103,62 @@ class Insights:
         self.con.close()
 
 
+def judge(
+    db: str = "prism.db",
+    card: str = "",
+    *,
+    platform: str = "xhs",
+    limit: int | None = None,
+    replay: str | None = None,
+    record: str | None = None,
+    model: str = "jev-latest",
+):
+    """One call: load a scorecard, judge stored content, write answers to `features`.
+
+    card   : path to a scorecard YAML (see framework/config/card_xhs_content.yml).
+    replay : path to a recording — replays it instead of calling the API. No key, no spend.
+    record : path to append responses to, so a later run can replay them offline.
+
+    Returns a RunSummary whose counts always reconcile: every input lands in
+    exactly one of ok / partial / missing_input / error.
+
+    Judging costs money on your own TypeSafe key. Prism never ships or proxies one.
+    """
+    from framework.analysis.judge import judge as _judge
+    from framework.judging import JevProvider, ReplayProvider, load_card
+
+    sc = load_card(card)
+    store = Store(db)
+    try:
+        refs = _judgeable_refs(store, sc, platform, limit)
+        provider = ReplayProvider(replay) if replay else JevProvider(record_to=record)
+        return _judge(store, sc, provider, refs, model=model)
+    finally:
+        store.close()
+
+
+def _judgeable_refs(store, sc, platform: str, limit: int | None):
+    """`(platform, id)` pairs a card can be run over. Shared by the API and the CLI
+    so `--dry-run` counts exactly what a real run would judge.
+
+    `limit=0` means zero rows, and a negative limit is rejected. Testing the
+    limit for truthiness would read 0 as "no limit", and SQLite treats a negative
+    LIMIT as unlimited — either way a cautious `--limit 0` would bill for the
+    whole table.
+    """
+    if limit is not None and limit < 0:
+        raise ValueError(f"limit must be zero or positive, got {limit}")
+    id_col = "item_id" if sc.scope == "item" else "entity_id"
+    table = "items" if sc.scope == "item" else "entities"
+    sql = f"SELECT {id_col} FROM {table} WHERE platform=? AND status='ok'"
+    if limit is not None:
+        sql += f" LIMIT {int(limit)}"
+    return [(platform, r[0]) for r in store.con.execute(sql, (platform,))]
+
+
 # ============================================================
 # CLI — `prism demo` (offline) / `prism analyze <platform>` (live)
+#       `prism judge …` (scorecard judgments)
 # ============================================================
 
 def _print_report(ins: Insights) -> None:
@@ -124,6 +181,69 @@ def _print_report(ins: Insights) -> None:
         print(f"④ Save concentration: HHI={c['HHI']} top3-share={c['top3_share']}")
 
 
+def _print_judge_summary(s) -> None:
+    """Coverage first, then the hole. A judge run that hides its failures is useless."""
+    print(f"card {s.card}   model {s.model}")
+    print(f"  ok {s.ok}   partial {s.partial}   missing_input {s.missing_input}   error {s.error}")
+    print(f"  coverage {s.coverage:.1%} of {s.total}")
+    if s.input_tokens:
+        print(f"  tokens in {s.input_tokens} / out {s.output_tokens}")
+    for e in s.errors[:5]:
+        print(f"  ✗ {e}")
+    if len(s.errors) > 5:
+        print(f"  … and {len(s.errors) - 5} more errors")
+    for lim in s.known_limitations:
+        print(f"  ⚠ {' '.join(lim.split())}")
+
+
+#: USD per input token, as published by TypeSafe ($0.042 per million).
+_PRICE_PER_INPUT_TOKEN = 0.042 / 1_000_000
+
+_CJK = re.compile(r"[　-鿿＀-￯]")
+
+
+def _estimate_tokens(payload: str) -> int:
+    """Rough input-token count for a request body.
+
+    CJK and ASCII tokenize at very different rates, so counting characters with
+    one divisor is wrong for at least one of them. Weights calibrated against a
+    real Chinese run (18 413 chars → 17 709 billed tokens): this lands ~1% high,
+    which is the direction an estimate should err for something that bills.
+    """
+    cjk = len(_CJK.findall(payload))
+    return int(cjk * 1.6 + (len(payload) - cjk) / 4)
+
+
+def _judge_dry_run(sc, store, refs) -> None:
+    """Show exactly what would be sent, and what it would cost, before spending anything."""
+    import json
+
+    from framework.analysis.judge import project
+
+    print(f"card {sc.feature_set}   {len(sc.questions)} question(s): {', '.join(sc.questions)}")
+    print(f"required fields: {', '.join(sc.required) or '(none)'}\n")
+
+    questions = sc.questions_api()
+    est, ready, blocked = 0, 0, 0
+    for platform, ref_id in refs:
+        state = project(store, sc, platform, ref_id)
+        if [f for f in sc.required if f not in state]:
+            blocked += 1
+            continue
+        ready += 1
+        # The exact body that would go on the wire — not a proxy for it.
+        est += _estimate_tokens(json.dumps(
+            {"state": state, "model": "jev-latest", "questions": questions},
+            ensure_ascii=False,
+        ))
+
+    print(f"would judge  {ready} item(s)")
+    print(f"would skip   {blocked} item(s) — required fields missing (recorded, not scored)")
+    print(f"est. input   ~{est} tokens  ≈ ${est * _PRICE_PER_INPUT_TOKEN:.4f}"
+          "   (estimate; your bill is what counts)")
+    print("\nnothing was sent. drop --dry-run to run it.")
+
+
 def main(argv: list[str] | None = None) -> None:
     import argparse
     import os
@@ -138,6 +258,27 @@ def main(argv: list[str] | None = None) -> None:
     pa.add_argument("--ids", default=None, help="comma-separated video IDs for kuaishou seed mode")
     pa.add_argument("--cats", default=None,
                     help="comma-separated keywords to filter the douyin feed. Keywords are matched against Chinese captions, e.g. 火锅,探店 (hotpot, food review)")
+
+    pj = sub.add_parser("judge", help="run a scorecard over stored content (needs your own TypeSafe key)")
+    jsub = pj.add_subparsers(dest="jcmd")
+    jv = jsub.add_parser("validate", help="check a scorecard is well-formed (offline, free)")
+    jv.add_argument("card")
+    jr = jsub.add_parser("run", help="judge stored content with a scorecard")
+    jr.add_argument("--card", required=True, help="path to a scorecard YAML")
+    jr.add_argument("--db", default="prism.db")
+    jr.add_argument("--platform", default="xhs")
+    jr.add_argument("--limit", type=int, default=None)
+    jr.add_argument("--model", default="jev-latest")
+    jr.add_argument("--dry-run", action="store_true",
+                    help="show what would be sent and roughly what it would cost; send nothing")
+    jr.add_argument("--replay", default=None,
+                    help="replay a recording instead of calling the API (no key, no spend)")
+    jr.add_argument("--record", default=None,
+                    help="append responses here so a later run can --replay them")
+    jp = jsub.add_parser("report", help="summarise judgments already stored")
+    jp.add_argument("--card", required=True)
+    jp.add_argument("--db", default="prism.db")
+    jp.add_argument("--platform", default="xhs")
 
     args = p.parse_args(argv)
     if args.cmd == "demo":
@@ -161,6 +302,86 @@ def main(argv: list[str] | None = None) -> None:
             return
         _print_report(ins)
         ins.close()
+    elif args.cmd == "judge":
+        from framework.judging import ScorecardError, load_card
+        from framework.judging.provider import ProviderError
+
+        if args.jcmd == "validate":
+            try:
+                sc = load_card(args.card)
+            except ScorecardError as e:
+                print(f"✗ {e}")
+                raise SystemExit(1) from None
+            print(f"✓ {sc.feature_set}")
+            print(f"  scope {sc.scope}   fields {', '.join(sc.fields)}")
+            print(f"  required {', '.join(sc.required) or '(none)'}")
+            for qid, q in sc.questions.items():
+                n = len(q.criteria) if q.criteria else 0
+                print(f"  {qid:<18} {q.type}" + (f" ({n} criteria)" if n else ""))
+            if not sc.known_limitations:
+                print("  ⚠ no known_limitations declared — has this card been tested on real data?")
+
+        elif args.jcmd == "run":
+            try:
+                sc = load_card(args.card)
+            except ScorecardError as e:
+                print(f"✗ {e}")
+                raise SystemExit(1) from None
+            store = Store(args.db)
+            refs = _judgeable_refs(store, sc, args.platform, args.limit)
+            if not refs:
+                print(f"no stored {sc.scope}s for platform {args.platform!r} in {args.db}")
+                store.close()
+                return
+            if args.dry_run:
+                _judge_dry_run(sc, store, refs)
+                store.close()
+                return
+            store.close()
+            try:
+                summary = judge(args.db, args.card, platform=args.platform, limit=args.limit,
+                                replay=args.replay, record=args.record, model=args.model)
+            except ProviderError as e:
+                print(f"✗ {e}")
+                raise SystemExit(1) from None
+            _print_judge_summary(summary)
+            if summary.total and not (summary.ok + summary.partial):
+                # Nothing was judged. Exit non-zero so a script or CI notices;
+                # printing "coverage 0.0%" and returning success is how a broken
+                # key or a stale replay tape goes unnoticed for a whole pipeline.
+                raise SystemExit(1)
+
+        elif args.jcmd == "report":
+            from framework.analysis.judge import dimension_values
+
+            try:
+                sc = load_card(args.card)
+            except ScorecardError as e:
+                print(f"✗ {e}")
+                raise SystemExit(1) from None
+            store = Store(args.db)
+            print(f"card {sc.feature_set}\n")
+            for qid, q in sc.questions.items():
+                vals = [v for _, v in dimension_values(store, args.platform, sc, qid)]
+                if not vals:
+                    print(f"{qid:<18} (no judgments stored)")
+                    continue
+                if q.type == "choice":
+                    tally: dict[str, int] = {}
+                    for v in vals:
+                        tally[str(v)] = tally.get(str(v), 0) + 1
+                    spread = "  ".join(f"{k} {n}" for k, n in
+                                       sorted(tally.items(), key=lambda kv: -kv[1]))
+                    print(f"{qid:<18} n={len(vals):<4} {spread}")
+                else:
+                    nums = sorted(float(v) for v in vals)
+                    print(f"{qid:<18} n={len(nums):<4} min={nums[0]:.2f} "
+                          f"median={nums[len(nums) // 2]:.2f} max={nums[-1]:.2f}")
+            print("\nDimensions stay separate on purpose: weighting them into one score is a "
+                  "policy call\nthat needs validating against real outcomes. Combine them in "
+                  "your own code.")
+        else:
+            pj.print_help()
     else:
         p.print_help()
 

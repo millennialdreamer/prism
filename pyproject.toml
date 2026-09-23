@@ -1,6 +1,6 @@
 [project]
 name = "prism-insights"
-version = "0.4.0"
+version = "0.5.0"
 description = "The analysis layer for social content — one schema across Xiaohongshu, Bilibili, Douyin and Kuaishou. Ranks by save-rate, not likes."
 keywords = ["social-media", "content-analysis", "xiaohongshu", "bilibili", "douyin", "kuaishou", "analytics", "data-analysis", "rednote"]
 readme = "README.md"
@@ -42,7 +42,8 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 py-modules = ["compliance", "prism"]
-packages = ["framework", "framework.adapters", "framework.analysis"]
+packages = ["framework", "framework.adapters", "framework.analysis", "framework.judging",
+            "framework.config"]
 include-package-data = true
 
 [tool.setuptools.package-data]
@@ -67,4 +68,11 @@ exclude = "^(build|dist)/"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-q"
+addopts = "-q -m 'not contract'"
+markers = [
+    # Live checks against TypeSafe's API: need TYPESAFE_API_KEY and cost a fraction
+    # of a cent. Excluded by default so the suite stays offline and free.
+    # Run before a release, or when a judge run starts failing oddly:
+    #     pytest -m contract
+    "contract: hits the live TypeSafe API (needs a key, spends money)",
+]

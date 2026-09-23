@@ -2,6 +2,54 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-09-21
+
+**A fifth lens: judge.** Metrics say how a post did; they never say what it *is*. A scorecard now declares the judgments you want, and every stored post comes back with typed answers and probabilities — on your own API key, which Prism never ships, proxies or subsidises.
+
+### Added
+- **`framework/judging/`** — scorecards and the providers that answer them
+  - `card.py` — YAML → validated question set. Unknown keys are load-time errors, field sources come from a whitelist, and **no dataclass has a field that can hold an expression**, so a shared card cannot carry executable text
+  - `provider.py` — TypeSafe's System One over stdlib `urllib` (no new dependencies) plus `ReplayProvider`. Every response is checked against what was asked — question ids, types, probability ranges, distribution sums — and one that fails raises instead of being half-parsed
+  - Scorecard limits mirror the API contract locally (choice ≤ 255 options, score 2–10 levels), so a malformed card fails before it bills you
+- **`framework/analysis/judge.py`** — the lens. Every input lands in exactly one of `ok` / `partial` / `missing_input` / `error` and all four are written; `RunSummary.check()` asserts the counts reconcile. Judgments stay a per-dimension vector — nothing fuses them into an overall score
+- **`prism judge` CLI** — `validate` (offline card lint), `run` (with `--dry-run`, `--record`, `--replay`) and `report`. `--dry-run` serialises the exact request bodies and prices them; the CJK/ASCII token weights are calibrated against a measured run and land ~1% high, the safe direction for an estimate
+- **Record and replay** — `--record` captures live responses, `--replay` serves them with no key and no spend. Keyed on a digest of the exact input, so editing a post can never silently return its old judgment
+- **`framework/config/card_xhs_content.yml`** — a working Xiaohongshu card, and the template for writing your own. Its `known_limitations` block carries measured findings rather than guesses, and those notes print with every run summary
+- **Contract tests** (`pytest -m contract`) — assert the live API still returns the fields the parser depends on: choice probabilities summing to one, noul carrying no confidence, score as a level index rather than a percentage, a concrete model id behind the `jev-latest` alias, and that a rejected key never appears in an error message. Excluded from the default suite; they need a key and cost money
+
+### Hardened before release
+An external review of the new module found fourteen issues; all are fixed here, with a regression test each. The ones worth knowing about:
+
+- **The API key could leak through a redirect.** urllib's default opener re-sends `Authorization` to whatever `Location` says, on any host — `requests` strips credentials on cross-host redirects for exactly this reason, urllib does not. Reproduced with two local servers and a fake key. The provider now installs an opener that refuses to follow 3xx at all and reports the redirect instead.
+- **Replacing a judgment was not atomic.** The delete ran *before* the network call, so an interruption between them destroyed the previous answer and wrote nothing; two concurrent runs could both delete, then both insert. The swap now happens in one `BEGIN IMMEDIATE` transaction after the call returns.
+- **Body text was read without its scope.** `texts.ref_id` is only unique within a scope, so a post whose id matched an account's was judged on the *account's bio* — content the card never declared, quietly sent to the API.
+- **Replay only bound question ids, not question text.** Rewriting an instruction from "is this positive?" to "is this negative?" kept the id, so the old recording was served for the opposite question. The key is now a digest of the whole request — state, questions and model. Recordings made before this cannot prove what they answered and are rejected with a re-record message.
+- **Response validation accepted nonsense.** A choice distribution over options that were never offered, score probabilities of `-10` and `11`, and `"noul": true` (because `isinstance(True, int)` is True in Python) all passed and were stored as `ok`.
+
+Writing that stricter validation surfaced something the docs get wrong: **score probabilities arrive keyed by level index** (`{"0": 0.18, "1": 0.82}`), while the published example shows a bare list. Validation written from the documentation alone would have rejected every real response. Both shapes are accepted, and the test fixture is now shaped from a recorded response rather than from the docs.
+
+Also fixed: unhandled `IncompleteRead` aborting a whole batch, a run where every item failed exiting 0, `--limit 0` billing for the entire table, whitespace-only text satisfying a `required` field, missing retry on TypeSafe's `529`, a leaked database connection in the public API, duplicate YAML keys silently merging, and a README claim that a contract test ran "every run" when contract tests are excluded by default.
+
+### Measured, and counter-intuitive
+Chinese *praise dressed as complaint* (「太卷了」 — literally "so competitive", said admiringly) turns on how the question is worded. Same post, same body, only the instructions changed:
+
+| how the question was asked | P(positive) | |
+| --- | --- | --- |
+| irony never mentioned | 0.68 | correct |
+| "beware irony, literal wording doesn't count" — no examples | **0.45** | worse, sometimes wrong |
+| the shipped wording, with concrete examples | 0.95 | correct and confident |
+
+**Half a warning is worse than none** — told to distrust literal wording without being shown what that looks like, the model turns suspicious of sincere praise. The examples generalise: five praise-as-complaint words the card never names were all read correctly. A contract test reproduces the gap, so if the model improves and the guidance becomes redundant, the stale note gets caught instead of becoming folklore.
+
+This also corrects an earlier reading of our own data. A first pass concluded Jev "cannot read 欲扬先抑" — but that probe used the middle wording above, the worst of the three. The failure was in the question, not the model.
+
+### Fixed
+- `framework.judging` was missing from `[tool.setuptools] packages`; an install from a built wheel would have shipped without the new package
+
+### Notes
+- **Why no official SDK.** System One is a single POST endpoint, and the SDK has been moving — Score's parameter structure changed on 2026-09-15 and its serialization dependency was swapped on 09-18. A pinned version would hide that drift; the contract tests surface it instead. Prism's dependency list is unchanged.
+- **Outcome validation is not claimed.** Whether these judgments predict engagement is the obvious next question, and the `metrics` table already holds the ground truth — but that work is not in this release, and the README says so rather than implying otherwise.
+
 ## [0.4.0] - 2026-08-29
 
 **Bring your own data.** The README already said a MediaCrawler export could be fed to Prism; now there is code behind that claim.

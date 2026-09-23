@@ -7,9 +7,9 @@
 
 > 🇬🇧 English: [README.md](./README.md)
 
-**平台无关的内容调研框架** — 一束内容数据射入，多维洞察透出（定量 / 情感 / 时序 / 预测）。
+**平台无关的内容调研框架** — 一束内容数据射入，多维洞察透出（定量 / [判断](#用评分卡判断内容) / 情感 / 时序 / 预测）。
 
-**已支持四个平台**：小红书 / B站 / 抖音 / 快手。同一套通用五表 + 四维分析，换平台只写一个新 adapter。核心信号是**收藏率**（非点赞），配置化抗改版，合规脱敏。
+**已支持四个平台**：小红书 / B站 / 抖音 / 快手。同一套通用五表 + 五维分析，换平台只写一个新 adapter。核心信号是**收藏率**（非点赞），配置化抗改版，合规脱敏。
 
 ### Prism 的位置
 
@@ -25,7 +25,7 @@
 
 - 🕵️ **抓取**：复用 cookies + 解析帖子页 `window.__INITIAL_STATE__`，无需第三方 API
 - 🗄️ **通用五表 schema**：`entities`(博主) / `items`(笔记) / `metrics`(赞藏评长表) / `texts`(评论·正文) / `features`(AI 分析)，跨平台可对比
-- 📊 **分析**：定量 `quant` / 情感 `sentiment`(走本地 LLM，可配置 OpenAI 兼容端点) / 时序 `timeseries` / 预测 `forecast`(线性回归回测)
+- 📊 **分析**：定量 `quant` / **判断 `judge`(评分卡 → 带概率的类型化判断)** / 情感 `sentiment`(走本地 LLM，可配置 OpenAI 兼容端点) / 时序 `timeseries` / 预测 `forecast`(线性回归回测)
 - 🎯 **小红书专精**：⭐ **收藏率为核心指标**(非点赞) / 封面图分析 / 话题标签时效 / 图文 vs 视频
 - ⚙️ **配置化抗改版**：字段映射外置 `framework/config/*.yml`，小红书改版**只改 yml 不改代码**
 - 🛡️ **合规脱敏**：用户 ID 加盐 HMAC 哈希 + 丢敏感字段 + 速率限制防封
@@ -153,6 +153,87 @@ import_rows(store, rows, platform="my_platform", mapping=FieldMap(
 
 作者 ID 入库前一样走加盐哈希——导入不是绕开脱敏的后门。
 
+## 用评分卡判断内容
+
+指标只告诉你一条内容**表现如何**，从不告诉你它**是什么**。`judge` 透镜补的就是这一列：
+用一张 **评分卡**（YAML）声明你想要的判断，库里每条内容都会得到类型化的答案和概率，代码可以直接拿去用。
+
+底层走 [TypeSafe 的 Jev](https://typesafe.ai) —— 一个只返回类型化判断、不生成文本的 System One 模型，
+所以不存在"从一段话里把 JSON 抠出来"这种事。**API key 用你自己的**，Prism 不内置、不代理、不替谁付钱。
+
+```bash
+prism judge validate mycard.yml                  # 校验卡片 —— 离线、免费
+prism judge run --card mycard.yml --dry-run      # 会问什么、大概花多少钱，一分不花
+prism judge run --card mycard.yml                # 需要 TYPESAFE_API_KEY
+prism judge report --card mycard.yml             # 看判断结果分布
+```
+
+卡片就是一组问题。换张卡，同一个引擎就去判商品文案、简历或客服工单：
+
+```yaml
+questions:
+  domain:                      # choice —— 从固定选项里选一个，附带完整概率分布
+    type: choice
+    instructions: 这条帖子属于哪个内容领域？
+    criteria: {穿搭: "服装搭配、买衣服", 健身: "运动、身材管理", ...}
+
+  is_complaint:                # noul —— 某个条件成立的概率
+    type: noul
+    instructions: 作者是否在吐槽或表达不满？
+
+  reference_value:             # score —— 在有序且各自描述清楚的等级上取位置
+    type: score
+    instructions: 这条内容有多值得日后回头查阅？
+    criteria:
+      - "没有可供日后查阅的具体信息"
+      - "有具体信息，但缺少关键适用条件"
+      - "有具体信息，并交代了关键适用条件"
+```
+
+有三条性质是刻意设计的，每一条在测试里都有对应用例钉着：
+
+- **每一条输入都落在 `ok` / `partial` / `missing_input` / `error` 四态之一，且四种都写库。**
+  覆盖率如实上报，绝不悄悄缩水。没有正文的帖子记为**缺输入**，而不是打个低分
+  —— 这是两个完全不同的结论。
+- **不给总分。** 卡片输出的是一组互相独立的判断，没有任何东西把它们揉成一个数。
+  加权是"什么算好"的策略主张，必须拿真实结果验证过才成立；而一个总分恰好毁掉做这件事所需的
+  诊断力——你再也分不清是维度选错了还是权重拍错了。要合并，请在你自己的代码里，明明白白地合。
+- **数据结构里根本没有放公式的字段**，所以没有任何东西可以 `eval`。卡片是拿来互相传的，
+  一张能夹带可执行文本的卡片就是一个代码执行漏洞。
+
+录一次可以永远重放 —— 测试、演示和 CI 都不需要 key、不花一分钱：
+
+```bash
+prism judge run --card mycard.yml --record runs/v1.jsonl   # 联网跑一次
+prism judge run --card mycard.yml --replay runs/v1.jsonl   # 离线、免费、结果一致
+```
+
+重放以输入内容的摘要为键，所以改了正文之后，绝不会悄悄把旧判断喂给你。
+
+**卡片应当声明自己判不准什么，而且要带数字。** 内置的小红书卡片带一段 `known_limitations`，
+会随每次运行摘要一起打印。第一条值得在这儿复述，因为它和直觉相反。
+
+中文里有**欲扬先抑**——「太卷了」字面是抱怨，实为赞叹。拿一条这样的帖子，
+**只改问题措辞、其他全不动**：
+
+| 问题怎么问 | 正面概率 | |
+| --- | --- | --- |
+| 完全不提反讽 | 0.68 | 判对 |
+| 「注意反讽、字面不算数」但不给例子 | **0.45** | 更差，有时判错 |
+| 卡片实际用的措辞，带具体例句 | 0.95 | 判对且确定 |
+
+**半吊子的提醒比不提醒更糟。** 让模型别信字面、却不给它看那是什么样子，
+它就会对真心夸奖的内容过度怀疑。而例句是能泛化的——五个卡片里从没点名的
+欲扬先抑词全部读对——所以要给就给具体的，否则不如不给。
+
+有两条测试钉着它：`pytest -m contract` 验证卡片现有措辞仍能读对这类帖子；
+`PRISM_CONTRACT_STRICT=1 pytest -m contract` 还会重新测量上面那个差距，
+哪天模型改进、这段提示变成多余，过期的说明会被抓出来，而不是变成没人复查的陈年迷信。
+两者都需要 key、会花掉几厘钱，所以默认套件里都不跑——改卡片时或发布前手动跑。
+
+> 「这些判断到底能不能预测真实表现」—— 用 `metrics` 表里现成的互动数据去验证 —— 是下一步，
+> 不是本版本做出的承诺。类型化输出保证的是接口，不是真相。
+
 ## 🏗️ 架构
 
 ```
@@ -166,7 +247,8 @@ prism/
 │   ├── store.py               # 落库层(所有平台共用)
 │   ├── adapters/xhs.py        # 小红书适配器(解析纯函数 + 抓取 + fetch_feed 批量)
 │   ├── adapters/xhs_cookies.py# macOS Chrome cookie 自动读解密(便利层,可选)
-│   └── analysis/              # quant / sentiment / timeseries / forecast
+│   ├── judging/               # 评分卡(card.py) + 判断来源(provider.py, 含离线 replay)
+│   └── analysis/              # quant / judge / sentiment / timeseries / forecast
 ├── DISCLAIMER.md   LICENSE   pyproject.toml
 ```
 

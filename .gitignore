@@ -57,3 +57,7 @@ examples/fetch_detail_batch.py
 examples/fetch_search_pw.py
 examples/dashboard_*
 examples/backups/
+
+# Replay tapes record a digest of the input, not the input, so a tape is only
+# usable against the database it was recorded from. Keep them local.
+tests/fixtures/*.jsonl
