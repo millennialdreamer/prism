@@ -122,8 +122,19 @@ import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
 # {'items': 1204, 'metrics': 4816, 'texts': 1180, 'entities': 87, 'skipped': 0}
 ```
 
-Presets ship for MediaCrawler's Xiaohongshu and Bilibili exports. For anything else,
-describe your columns once:
+Presets ship for MediaCrawler's Xiaohongshu and Bilibili exports (`mediacrawler_xhs`,
+`mediacrawler_bilibili` — both the current anonymized `creator_hash` format and older
+`user_id` exports), and for [xiaohongshu-mcp](https://github.com/xpzouying/xiaohongshu-mcp)
+results (`xiaohongshu_mcp`): save a `search_feeds` / `list_feeds` response, or a single
+note's detail, as JSON and import it as-is:
+
+```python
+from framework.importers import import_json
+import_json(store, "search_result.json", platform="xhs", preset="xiaohongshu_mcp")
+```
+
+For anything else, describe your columns once (`"a|b"` tries a fallback column,
+`"a.b"` walks into nested JSON):
 
 ```python
 from framework.importers import import_rows, FieldMap

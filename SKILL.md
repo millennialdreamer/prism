@@ -37,7 +37,7 @@ ins.concentration("view_count")               # concentration HHI + head / mid /
 
 ## Bring your own data
 
-If the user already has rows (a MediaCrawler export, a CSV, their own scraper's output), import them instead of fetching — the whole analysis layer works on them unchanged:
+If the user already has rows (a MediaCrawler export, a saved xiaohongshu-mcp search/detail JSON, a CSV, their own scraper's output), import them instead of fetching — the whole analysis layer works on them unchanged:
 
 ```python
 from framework.store import Store
@@ -45,7 +45,7 @@ from framework.importers import import_csv   # also import_json / import_rows
 
 store = Store("research.db")
 import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
-# presets: mediacrawler_xhs, mediacrawler_bilibili; for other columns pass mapping=FieldMap(...)
+# presets: mediacrawler_xhs, mediacrawler_bilibili, xiaohongshu_mcp; for other columns pass mapping=FieldMap(...)
 ```
 
 Author IDs are salt-hashed on import exactly as the adapters do, so importing is not a way around anonymization.

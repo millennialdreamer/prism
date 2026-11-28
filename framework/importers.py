@@ -39,6 +39,10 @@ class FieldMap:
 
     Only `item_id` is required. Everything else is optional — a row that lacks
     a title or an author still produces a valid item, just a sparser one.
+
+    Each value names a column, with two conveniences for real-world exports:
+      * ``"a|b"`` — try ``a`` first, fall back to ``b`` (formats drift between versions)
+      * ``"a.b.c"`` — walk into nested JSON objects
     """
     item_id: str
     title: str = ""
@@ -55,8 +59,13 @@ class FieldMap:
 
 
 # Presets are only added for formats whose field names have been read off the
-# producing code, not guessed. Right now that means MediaCrawler's Xiaohongshu
-# store (store/xhs/_store_impl.py, add_content) and its Bilibili equivalent.
+# producing code, not guessed:
+#   * MediaCrawler — store/xhs/_store_impl.py and store/bilibili/__init__.py.
+#     Since July 2026 it stores an anonymized `creator_hash` instead of the raw
+#     user id; older exports still carry `user_id`, so both are accepted.
+#   * xiaohongshu-mcp (github.com/xpzouying/xiaohongshu-mcp) — the Feed and
+#     FeedDetail structs in xiaohongshu/types.go. One preset covers both the
+#     search/list results (`noteCard.*`) and a single note's detail.
 PRESETS: dict[str, FieldMap] = {
     "mediacrawler_xhs": FieldMap(
         item_id="note_id",
@@ -64,7 +73,7 @@ PRESETS: dict[str, FieldMap] = {
         url="note_url",
         published_at="time",
         item_type="type",
-        author_id="creator_hash",
+        author_id="creator_hash|user_id",
         author_name="nickname",
         desc="desc",
         metrics={
@@ -80,7 +89,7 @@ PRESETS: dict[str, FieldMap] = {
         title="title",
         url="video_url",
         published_at="create_time",
-        author_id="user_id",
+        author_id="creator_hash|user_id",
         author_name="nickname",
         desc="desc",
         metrics={
@@ -94,7 +103,38 @@ PRESETS: dict[str, FieldMap] = {
         },
         meta=("source_keyword",),
     ),
+    "xiaohongshu_mcp": FieldMap(
+        item_id="id|noteId",
+        title="noteCard.displayTitle|title",
+        published_at="time",
+        item_type="noteCard.type|type",
+        author_id="noteCard.user.userId|user.userId",
+        author_name="noteCard.user.nickname|noteCard.user.nickName|user.nickname|user.nickName",
+        desc="desc",
+        metrics={
+            "like_count": "noteCard.interactInfo.likedCount|interactInfo.likedCount",
+            "collect_count": "noteCard.interactInfo.collectedCount|interactInfo.collectedCount",
+            "comment_count": "noteCard.interactInfo.commentCount|interactInfo.commentCount",
+            "share_count": "noteCard.interactInfo.sharedCount|interactInfo.sharedCount",
+        },
+        meta=("xsecToken",),
+    ),
 }
+
+
+def _get(row: dict, spec: str) -> Any:
+    """Look up `spec` in a row: "a|b" tries alternatives, "a.b" walks nested dicts."""
+    if not spec:
+        return None
+    for alt in spec.split("|"):
+        cur: Any = row
+        for part in alt.split("."):
+            cur = cur.get(part) if isinstance(cur, dict) else None
+            if cur is None:
+                break
+        if cur not in (None, ""):
+            return cur
+    return None
 
 
 def _num(v: Any) -> float | None:
@@ -129,16 +169,17 @@ def _num(v: Any) -> float | None:
 def _row_to_records(row: dict, fm: FieldMap, platform: str,
                     segment: str, category: str
                     ) -> tuple[Entity | None, Item, list[Metric], list[Text]] | None:
-    item_id = str(row.get(fm.item_id) or "").strip()
+    item_id = str(_get(row, fm.item_id) or "").strip()
     if not item_id:
         return None                       # no id, no item — skip rather than invent one
 
     entity = None
     author_id = ""
-    if fm.author_id and row.get(fm.author_id):
+    raw_author = _get(row, fm.author_id)
+    if raw_author:
         # Same anonymization path the adapters use: the raw id never lands in the store.
-        clean = compliance.scrub_user({"user_id": str(row[fm.author_id]),
-                                       "nickname": str(row.get(fm.author_name) or "")})
+        clean = compliance.scrub_user({"user_id": str(raw_author),
+                                       "nickname": str(_get(row, fm.author_name) or "")})
         author_id = clean.get("anon_id", "")
         if author_id:
             entity = Entity(platform=platform, entity_id=author_id, entity_type="author",
@@ -147,21 +188,21 @@ def _row_to_records(row: dict, fm: FieldMap, platform: str,
     meta = {k: row[k] for k in fm.meta if k in row and row[k] not in ("", None)}
     item = Item(
         platform=platform, item_id=item_id, entity_id=author_id,
-        item_type=str(row.get(fm.item_type) or "") if fm.item_type else "",
-        title=str(row.get(fm.title) or "")[:200] if fm.title else "",
-        url=str(row.get(fm.url) or "") if fm.url else "",
-        published_at=str(row.get(fm.published_at) or "") if fm.published_at else "",
+        item_type=str(_get(row, fm.item_type) or ""),
+        title=str(_get(row, fm.title) or "")[:200],
+        url=str(_get(row, fm.url) or ""),
+        published_at=str(_get(row, fm.published_at) or ""),
         segment=segment, category=category, meta=meta)
 
     metrics = []
     for metric_name, column in fm.metrics.items():
-        val = _num(row.get(column))
+        val = _num(_get(row, column))
         if val is not None:
             metrics.append(Metric(platform, "item", item_id, metric_name, val))
 
     texts = []
     if fm.desc:
-        desc = str(row.get(fm.desc) or "").strip()
+        desc = str(_get(row, fm.desc) or "").strip()
         if desc:
             texts.append(Text(platform, "item", item_id, "desc", desc, author=author_id))
 
@@ -223,7 +264,13 @@ def read_json(path: str | Path) -> list[dict]:
     if isinstance(data, list):
         return data
     if isinstance(data, dict):
-        for key in ("data", "items", "results", "notes", "list"):
+        # xiaohongshu-mcp wraps results: {"feeds": [...]} for search/list,
+        # {"feed_id": ..., "data": {"note": {...}}} for a single note's detail.
+        if isinstance(data.get("data"), dict):
+            data = data["data"]
+        if isinstance(data.get("note"), dict):
+            return [data["note"]]
+        for key in ("data", "items", "results", "notes", "list", "feeds"):
             if isinstance(data.get(key), list):
                 return data[key]
     raise ValueError(f"{path}: expected a JSON list of records, or an object containing one")

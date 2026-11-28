@@ -150,3 +150,59 @@ def test_presets_are_self_consistent():
     for name, fm in PRESETS.items():
         assert fm.item_id, f"{name} has no item_id column"
         assert fm.metrics, f"{name} maps no metrics"
+
+
+# --- format drift & xiaohongshu-mcp -------------------------------------------
+
+def test_bilibili_preset_reads_creator_hash(store):
+    # MediaCrawler (July 2026+) stores creator_hash, not user_id: store/bilibili/__init__.py
+    row = {"video_id": "BV1", "title": "t", "creator_hash": "h1", "nickname": "n*",
+           "liked_count": "5", "video_play_count": "100", "video_favorite_count": "3"}
+    tally = import_rows(store, [row], platform="bilibili", preset="mediacrawler_bilibili")
+    assert tally["entities"] == 1 and tally["items"] == 1
+
+
+def test_presets_still_accept_old_user_id(store):
+    old = {"note_id": "n9", "title": "t", "user_id": "u1", "nickname": "x", "liked_count": "1"}
+    tally = import_rows(store, [old], platform="xhs", preset="mediacrawler_xhs")
+    assert tally["entities"] == 1
+
+
+# Shapes taken from xiaohongshu-mcp xiaohongshu/types.go (Feed, FeedDetail) and
+# service.go (FeedsListResponse) — not guessed.
+_XMCP_FEEDS = {"feeds": [
+    {"xsecToken": "tok1", "id": "f1", "modelType": "note", "index": 0,
+     "noteCard": {"type": "normal", "displayTitle": "Rice cooker guide",
+                  "user": {"userId": "u1", "nickname": "someone", "avatar": ""},
+                  "interactInfo": {"liked": False, "likedCount": "820", "sharedCount": "210",
+                                   "commentCount": "93", "collectedCount": "1490", "collected": False},
+                  "cover": {"url": ""}}},
+    {"xsecToken": "tok2", "id": "f2", "modelType": "note", "index": 1,
+     "noteCard": {"type": "video", "displayTitle": "Cat vs printer",
+                  "user": {"userId": "u2", "nickName": "other"},
+                  "interactInfo": {"likedCount": "1.5万", "collectedCount": "910",
+                                   "commentCount": "1840", "sharedCount": "620"}}},
+], "count": 2}
+
+_XMCP_DETAIL = {"feed_id": "f3", "data": {"note": {
+    "noteId": "f3", "title": "Detail title", "desc": "body", "type": "normal",
+    "time": 1700000000, "user": {"userId": "u3", "nickname": "third"},
+    "interactInfo": {"likedCount": "10", "collectedCount": "30", "commentCount": "2", "sharedCount": "1"}},
+    "comments": {"list": []}}}
+
+
+def _dump(obj):
+    fd, path = tempfile.mkstemp(suffix=".json")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    return path
+
+
+def test_xiaohongshu_mcp_search_results(store):
+    tally = import_json(store, _dump(_XMCP_FEEDS), platform="xhs", preset="xiaohongshu_mcp")
+    assert tally == {"items": 2, "metrics": 8, "texts": 0, "entities": 2, "skipped": 0}
+
+
+def test_xiaohongshu_mcp_note_detail(store):
+    tally = import_json(store, _dump(_XMCP_DETAIL), platform="xhs", preset="xiaohongshu_mcp")
+    assert tally["items"] == 1 and tally["metrics"] == 4 and tally["texts"] == 1 and tally["entities"] == 1

@@ -141,7 +141,14 @@ import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
 # {'items': 1204, 'metrics': 4816, 'texts': 1180, 'entities': 87, 'skipped': 0}
 ```
 
-预设内置了 MediaCrawler 的小红书和 B 站导出格式。其他格式，把列名描述一次就行：
+预设内置了 MediaCrawler 的小红书和 B 站导出格式（`mediacrawler_xhs`、`mediacrawler_bilibili`，新版匿名 `creator_hash` 和旧版 `user_id` 都认），以及 [xiaohongshu-mcp](https://github.com/xpzouying/xiaohongshu-mcp) 的结果（`xiaohongshu_mcp`）：把 `search_feeds` / `list_feeds` 的返回或单篇笔记详情存成 JSON，原样导入：
+
+```python
+from framework.importers import import_json
+import_json(store, "search_result.json", platform="xhs", preset="xiaohongshu_mcp")
+```
+
+其他格式，把列名描述一次就行（`"a|b"` 表示找不到 a 就用 b，`"a.b"` 表示读嵌套 JSON）：
 
 ```python
 from framework.importers import import_rows, FieldMap

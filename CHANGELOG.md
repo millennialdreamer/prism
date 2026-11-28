@@ -2,6 +2,15 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-11-29
+
+### Fixed
+- **MediaCrawler Bilibili imports lost every author.** Since July 2026 MediaCrawler stores an anonymized `creator_hash` instead of `user_id`; the `mediacrawler_bilibili` preset still read `user_id`, so authors came through empty. Both presets now read `creator_hash` and fall back to `user_id` for older exports.
+
+### Added
+- **`xiaohongshu_mcp` import preset** for [xiaohongshu-mcp](https://github.com/xpzouying/xiaohongshu-mcp): save a `search_feeds` / `list_feeds` response or a note detail as JSON and `import_json` it unchanged. Field names read off its `types.go`, not guessed.
+- `FieldMap` values accept fallbacks (`"a|b"`) and nested paths (`"a.b.c"`).
+
 ## [0.4.0] - 2026-08-29
 
 **Bring your own data.** The README already said a MediaCrawler export could be fed to Prism; now there is code behind that claim.
