@@ -8,13 +8,17 @@ allowed-tools: Bash, Read, Write, Edit
 
 # Prism · Content Research Framework
 
-A platform-agnostic content research framework. The project lives at `~/projects/prism` (installed with `pip install -e .`; the `prism` command is available).
+A platform-agnostic content research framework. Not on PyPI yet — install from source:
+
+```bash
+git clone https://github.com/millennialdreamer/prism.git && cd prism
+pip install -e .        # provides the `prism` command
+```
 Core signal = **collect-rate** (saves ÷ likes): a like means "nice", a save means "I'll come back to this" (recipe and tutorial posts routinely get more saves than likes).
 
 ## Quickstart (30 seconds)
 
 ```bash
-cd ~/projects/prism
 prism demo                            # offline anonymized data; instant four-lens analysis (collect-rate / image vs video / distribution / concentration)
 prism analyze bilibili --limit 15     # Bilibili — no login required, fetches and analyzes live
 prism analyze xhs --profile Default   # Xiaohongshu — reads Chrome cookies from the local profile automatically, no manual export
@@ -30,6 +34,21 @@ ins.note_type_compare()                        # image posts vs videos
 ins.distribution("collect_count")             # percentile distribution
 ins.concentration("view_count")               # concentration HHI + head / mid / tail segmentation
 ```
+
+## Bring your own data
+
+If the user already has rows (a MediaCrawler export, a CSV, their own scraper's output), import them instead of fetching — the whole analysis layer works on them unchanged:
+
+```python
+from framework.store import Store
+from framework.importers import import_csv   # also import_json / import_rows
+
+store = Store("research.db")
+import_csv(store, "xhs_notes.csv", platform="xhs", preset="mediacrawler_xhs")
+# presets: mediacrawler_xhs, mediacrawler_bilibili; for other columns pass mapping=FieldMap(...)
+```
+
+Author IDs are salt-hashed on import exactly as the adapters do, so importing is not a way around anonymization.
 
 ## Architecture (adding a platform means writing one adapter)
 
@@ -57,4 +76,4 @@ ins.concentration("view_count")               # concentration HHI + head / mid /
 
 All field mappings live in `framework/config/{xhs,bilibili,douyin,kuaishou}_selectors.yml` — update the YAML, no code changes needed.
 
-See `~/projects/prism/README.md` (English) / `README_zh.md` (Chinese).
+See `README.md` (English) / `README_zh.md` (Chinese) in the repo.
