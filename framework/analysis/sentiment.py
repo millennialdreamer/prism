@@ -29,6 +29,7 @@ _BASE = os.environ.get("PRISM_LLM_BASE", "http://localhost:4000/v1")
 ENDPOINT = _BASE + "/chat/completions"
 PRIMARY = os.environ.get("PRISM_LLM_PRIMARY", "primary-model")
 REVIEWER = os.environ.get("PRISM_LLM_REVIEWER", "reviewer-model")
+_KEY = os.environ.get("PRISM_LLM_KEY", "sk-x")
 
 _PROMPT_HEAD = (
     "You are a multilingual sentiment analyst. Analyze each social media comment below. "
@@ -44,7 +45,7 @@ def _call(model: str, prompt: str, max_tokens: int = 4000) -> str:
     body = json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}],
                        "max_tokens": max_tokens, "temperature": 0}).encode()
     req = urllib.request.Request(ENDPOINT, data=body,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer sk-x"})
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + _KEY})
     r = urllib.request.urlopen(req, timeout=280)
     return json.loads(r.read())["choices"][0]["message"].get("content") or ""
 

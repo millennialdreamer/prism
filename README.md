@@ -10,7 +10,7 @@
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
 [![CI](https://github.com/millennialdreamer/millen-prism/actions/workflows/ci.yml/badge.svg)](https://github.com/millennialdreamer/millen-prism/actions/workflows/ci.yml)
-![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-53%20passing-brightgreen)
 
 **Prism** is a platform-agnostic framework for **social-content research**. Point it at a
 platform and it turns raw posts into structured, comparable insight — engagement quant,
@@ -56,6 +56,32 @@ not likes.
 
 For example, a note with **1,500 saves on 1,000 likes → collect-rate 1.5** (illustrative). More
 people *saved* it than *liked* it — exactly the high re-reference value worth modeling.
+
+## Method first, tool optional
+
+You don't need to install Prism to use the method. Any table with one row per post
+(likes and saves at minimum) is enough — a spreadsheet works:
+
+| Lens | How to compute it by hand |
+| ---- | ------------------------- |
+| Collect-rate | `saves ÷ likes` per post (skip 0 likes, ignore tiny denominators), sort descending |
+| Distribution | p25 / median / p75 / p90 / max of a metric — how far the top sits from the middle |
+| Concentration | `HHI = Σ (value ÷ total)² × 10000`, plus top-3 share and head / mid / tail tiers |
+| Image vs video | average saves per content type; compare within a type first |
+| Bilibili coin rate | `coins ÷ views` — a coin costs the viewer something, so it outweighs a like |
+
+The full write-up — caveats, thresholds, a ready-made coin-rate SQL query — is in
+[SKILL.md](./SKILL.md) (also usable as an agent skill) and
+[docs/METHODOLOGY.md](./docs/METHODOLOGY.md). The code below just does the same thing
+repeatably on larger data.
+
+### Make it yours
+
+- **Your data**: import any CSV / JSON with a preset or a `FieldMap` ([below](#bring-your-own-data)); live fetching is optional.
+- **Your platform**: one adapter in `framework/adapters/` — see [CONTRIBUTING.md](./CONTRIBUTING.md).
+- **Your field names**: `framework/config/*_selectors.yml` (or point `XHS_SELECTORS_PATH` / `BILI_SELECTORS_PATH` / `DOUYIN_SELECTORS_PATH` / `KUAISHOU_SELECTORS_PATH` at your own copy).
+- **Your model**: the sentiment lens and title embeddings call any OpenAI-compatible endpoint — set `PRISM_LLM_BASE` (default `http://localhost:4000/v1`), `PRISM_LLM_PRIMARY`, `PRISM_LLM_REVIEWER`, `PRISM_LLM_KEY` in your environment.
+- **Your metrics**: the `metrics` table is a long table — any new `metric_name` works with no schema change.
 
 ## Quickstart
 

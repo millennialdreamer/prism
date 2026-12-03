@@ -80,6 +80,18 @@ def test_note_type_compare_uses_latest_collect_snapshot(tmp_path):
     st.close()
 
 
+def test_note_type_compare_falls_back_to_item_type(tmp_path):
+    """Rows without meta.note_type (importers, Douyin) group by items.item_type instead."""
+    st = Store(str(tmp_path / "t.db"))
+    for iid, itype, collect in (("a", "image", 30), ("b", "video", 10), ("c", "image", 50)):
+        st.upsert_item(Item("douyin", iid, "u1", itype))
+        st.add_metric(Metric("douyin", "item", iid, "collect_count", collect))
+    rows = {r["type"]: r for r in xhs_insights.note_type_compare(st.con, "douyin")}
+    assert rows["image"]["n"] == 2 and rows["image"]["avg_collect"] == 40
+    assert rows["video"]["n"] == 1
+    st.close()
+
+
 def test_topic_frequency(tmp_path):
     """Hashtag frequency count (from meta.tags)."""
     con, st = _sample(tmp_path)

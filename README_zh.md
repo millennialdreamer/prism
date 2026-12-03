@@ -32,6 +32,30 @@
 
 ---
 
+## 方法优先，工具可选
+
+不装 Prism 也能用这套方法。只要有一张「一行一篇帖子」的表（至少有点赞和收藏），用表格软件就能算：
+
+| 视角 | 手算方法 |
+| ---- | -------- |
+| 收藏率 | 每篇 `收藏 ÷ 点赞`（点赞为 0 的跳过，分母太小的别当真），从高到低排 |
+| 分布 | 某个指标的 p25 / 中位数 / p75 / p90 / 最大值——看头部离中间有多远 |
+| 集中度 | `HHI = Σ (单篇值 ÷ 总量)² × 10000`，再加前 3 名占比和头部 / 腰部 / 尾部分层 |
+| 图文 vs 视频 | 按内容形态算平均收藏；先在同一形态内比较 |
+| B 站投币率 | `投币 ÷ 播放`——投币要花观众的硬币，分量比点赞重 |
+
+完整写法（注意事项、阈值、现成的投币率 SQL）见 [SKILL.md](./SKILL.md)（也可直接当 agent 技能用）和 [docs/METHODOLOGY.md](./docs/METHODOLOGY.md)。下面的代码只是把同样的事在大数据量上可重复地做一遍。
+
+### 改成你自己的
+
+- **你的数据**：任意 CSV / JSON，用预设或 `FieldMap` 导入（见下方「自带数据」）；实时抓取是可选项。
+- **你的平台**：在 `framework/adapters/` 写一个 adapter，见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+- **你的字段名**：改 `framework/config/*_selectors.yml`（或用 `XHS_SELECTORS_PATH` / `BILI_SELECTORS_PATH` / `DOUYIN_SELECTORS_PATH` / `KUAISHOU_SELECTORS_PATH` 指向你自己的副本）。
+- **你的模型**：情感分析和标题向量走任意 OpenAI 兼容端点——在环境变量里设 `PRISM_LLM_BASE`（默认 `http://localhost:4000/v1`）、`PRISM_LLM_PRIMARY`、`PRISM_LLM_REVIEWER`、`PRISM_LLM_KEY`。
+- **你的指标**：`metrics` 是长表，新增任何 `metric_name` 都不用改表结构。
+
+---
+
 ## 📦 安装
 
 ```bash
@@ -51,7 +75,7 @@ adapter = xhs.XHSAdapter(chrome_profile="Default")   # Default=默认profile；�
 ```
 
 > 依赖 `pycryptodome`（装：`pip install -e ".[cookies]"`）；首次会弹一次 Keychain 授权（点「允许」）。仅 macOS。
-> `python3 -m framework.adapters.xhs_cookies` 可自检各 profile 小红书登录态（只报数量，不打印明文）。
+> `python3 -m framework.chrome_cookies` 可自检各 profile 小红书登录态（只报数量，不打印明文）。
 
 **方式 B — 手动导出 cookies.json（通用，跨平台 / CI / 非 Chrome）**
 
@@ -165,14 +189,14 @@ import_rows(store, rows, platform="my_platform", mapping=FieldMap(
 ```
 prism/
 ├── compliance.py              # 脱敏(scrub_user / anon_id) + 速率限制(RateLimiter)
-├── config/
-│   └── xhs_selectors.yml      # 字段映射配置(小红书改版只改这里)
 ├── framework/
+│   ├── config/*_selectors.yml # 字段映射配置(平台改版只改这里)
 │   ├── adapter.py             # 数据契约 Entity/Item/Metric/Text + SourceAdapter 接口
 │   ├── schema.sql             # 通用五表
 │   ├── store.py               # 落库层(所有平台共用)
 │   ├── adapters/xhs.py        # 小红书适配器(解析纯函数 + 抓取 + fetch_feed 批量)
-│   ├── adapters/xhs_cookies.py# macOS Chrome cookie 自动读解密(便利层,可选)
+│   ├── importers.py           # 自带数据导入(CSV / JSON / 预设 / FieldMap)
+│   ├── chrome_cookies.py      # macOS Chrome cookie 自动读解密(便利层,可选)
 │   └── analysis/              # quant / sentiment / timeseries / forecast
 ├── DISCLAIMER.md   LICENSE   pyproject.toml
 ```

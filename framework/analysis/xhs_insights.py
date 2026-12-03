@@ -58,7 +58,10 @@ def collect_rate_ranking(con, platform="xhs", top=10):
 
 
 def note_type_compare(con, platform="xhs"):
-    """Image post vs video: average saves by note type (the two types follow different distribution logic)."""
+    """Image post vs video: average saves by note type (the two types follow different distribution logic).
+
+    Reads meta.note_type (what the XHS adapter stores) and falls back to items.item_type
+    (what the importers and the Douyin adapter fill), so imported rows group too."""
     rows = con.execute("""
         WITH latest_collect AS (
             SELECT ref_id, metric_value,
@@ -68,7 +71,8 @@ def note_type_compare(con, platform="xhs"):
             FROM metrics
             WHERE platform=? AND scope='item' AND metric_name='collect_count'
         )
-        SELECT json_extract(i.meta_json,'$.note_type') AS ntype,
+        SELECT COALESCE(json_extract(i.meta_json,'$.note_type'),
+                        NULLIF(i.item_type, '')) AS ntype,
                COUNT(*) AS n, AVG(c.metric_value) AS avg_collect
         FROM items i
         JOIN latest_collect c
