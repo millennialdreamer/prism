@@ -38,7 +38,7 @@ def _chrome_key() -> bytes:
     pw = subprocess.check_output(
         ["security", "find-generic-password", "-s", "Chrome Safe Storage", "-w"]
     ).strip()
-    return PBKDF2(pw, b"saltysalt", 16, count=1003)  # type: ignore[arg-type]  # pycryptodome accepts bytes; the stub is wrong
+    return PBKDF2(pw, b"saltysalt", 16, count=1003)  # type: ignore[arg-type,unused-ignore]  # older pycryptodome stubs reject bytes; newer ones accept it
 
 
 def _decrypt(enc: bytes, key: bytes) -> str:
