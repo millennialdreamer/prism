@@ -1,4 +1,4 @@
-# Prism · 棱镜
+# millen-prism · 棱镜
 
 <p align="center">
   <img src="docs/assets/social-preview.png" alt="Prism — the analysis layer for social content. Ranks by save-rate, not likes." width="840">
@@ -35,8 +35,8 @@
 ## 📦 安装
 
 ```bash
-git clone https://github.com/millennialdreamer/prism.git
-cd prism
+git clone https://github.com/millennialdreamer/millen-prism.git
+cd millen-prism
 pip install -e ".[forecast]"        # forecast 可选(装 scikit-learn)
 ```
 

@@ -33,8 +33,8 @@ dev = ["pytest>=7.0", "pytest-cov>=4.0", "ruff>=0.5", "mypy>=1.10"]
 prism = "prism:main"
 
 [project.urls]
-Homepage = "https://github.com/millennialdreamer/prism"
-Repository = "https://github.com/millennialdreamer/prism"
+Homepage = "https://github.com/millennialdreamer/millen-prism"
+Repository = "https://github.com/millennialdreamer/millen-prism"
 
 [build-system]
 requires = ["setuptools>=61"]

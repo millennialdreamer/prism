@@ -1,17 +1,17 @@
 ---
-name: prism
+name: millen-prism
 description: Platform-agnostic content research framework — fetch Xiaohongshu / Bilibili content, store to the universal 5-table schema, compute collect-rate rankings, distributions, concentration, and viral post prediction. Use when the user wants to "research a content niche / competitors / topics", "analyze Xiaohongshu or Bilibili data", "find patterns in viral posts", "collect-rate analysis", or "compare creators / UP hosts".
 user-invocable: true
 argument-hint: <platform (xhs/bilibili) / research topic / creator>
 allowed-tools: Bash, Read, Write, Edit
 ---
 
-# Prism · Content Research Framework
+# millen-prism · Content Research Framework
 
 A platform-agnostic content research framework. Not on PyPI yet — install from source:
 
 ```bash
-git clone https://github.com/millennialdreamer/prism.git && cd prism
+git clone https://github.com/millennialdreamer/millen-prism.git && cd millen-prism
 pip install -e .        # provides the `prism` command
 ```
 Core signal = **collect-rate** (saves ÷ likes): a like means "nice", a save means "I'll come back to this" (recipe and tutorial posts routinely get more saves than likes).

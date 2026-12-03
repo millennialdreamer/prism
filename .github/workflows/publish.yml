@@ -61,6 +61,9 @@ jobs:
 
   publish:
     needs: build
+    # Runs only once the PyPI trusted publisher is set up for prism-insights and the repository
+    # variable PYPI_TRUSTED_PUBLISHER is "true"; until then a release still builds and checks the wheel.
+    if: ${{ vars.PYPI_TRUSTED_PUBLISHER == 'true' }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

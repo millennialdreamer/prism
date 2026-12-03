@@ -1,4 +1,4 @@
-# Prism
+# millen-prism
 
 <p align="center">
   <img src="docs/assets/social-preview.png" alt="Prism — the analysis layer for social content. Ranks by save-rate, not likes." width="840">
@@ -9,7 +9,7 @@
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
-[![CI](https://github.com/millennialdreamer/prism/actions/workflows/ci.yml/badge.svg)](https://github.com/millennialdreamer/prism/actions/workflows/ci.yml)
+[![CI](https://github.com/millennialdreamer/millen-prism/actions/workflows/ci.yml/badge.svg)](https://github.com/millennialdreamer/millen-prism/actions/workflows/ci.yml)
 ![Tests](https://img.shields.io/badge/tests-25%20passing-brightgreen)
 
 **Prism** is a platform-agnostic framework for **social-content research**. Point it at a
@@ -60,8 +60,8 @@ people *saved* it than *liked* it — exactly the high re-reference value worth 
 ## Quickstart
 
 ```bash
-git clone https://github.com/millennialdreamer/prism.git
-cd prism
+git clone https://github.com/millennialdreamer/millen-prism.git
+cd millen-prism
 pip install -e ".[forecast]"
 prism demo                                     # analysis lenses on bundled anonymized data — instant
 ```

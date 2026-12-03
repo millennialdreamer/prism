@@ -2,7 +2,11 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [0.5.0] - 2026-11-29
+## [0.5.0] - 2026-12-03
+
+### Changed
+- **Repository renamed to `millen-prism`** (was `prism`), with the skill name; the package `prism-insights`, the `prism` command and the Python modules keep their names. Old GitHub links redirect.
+- The PyPI publish step waits until the trusted publisher is configured (repository variable `PYPI_TRUSTED_PUBLISHER`); a release still builds and verifies the wheel.
 
 ### Fixed
 - **MediaCrawler Bilibili imports lost every author.** Since July 2026 MediaCrawler stores an anonymized `creator_hash` instead of `user_id`; the `mediacrawler_bilibili` preset still read `user_id`, so authors came through empty. Both presets now read `creator_hash` and fall back to `user_id` for older exports.
