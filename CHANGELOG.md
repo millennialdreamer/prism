@@ -2,7 +2,7 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
-## [0.6.0] - Unreleased
+## [0.6.0] - 2026-12-05
 
 ### Added
 - **Adjustable concentration tiers.** `quant.concentration` and `Insights.concentration` take `head=` / `tail=`; the env vars `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL` set the defaults (300k / 30k when unset). Tier labels show the cut-offs in use, and the result carries them under `thresholds`. Invalid values (non-numeric, or tail above head) raise `ValueError`. With nothing set, output is unchanged.
