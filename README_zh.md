@@ -53,10 +53,31 @@
 - **你的字段名**：改 `framework/config/*_selectors.yml`（或用 `XHS_SELECTORS_PATH` / `BILI_SELECTORS_PATH` / `DOUYIN_SELECTORS_PATH` / `KUAISHOU_SELECTORS_PATH` 指向你自己的副本）。
 - **你的模型**：情感分析和标题向量走任意 OpenAI 兼容端点——在环境变量里设 `PRISM_LLM_BASE`（默认 `http://localhost:4000/v1`）、`PRISM_LLM_PRIMARY`、`PRISM_LLM_REVIEWER`、`PRISM_LLM_KEY`。
 - **你的指标**：`metrics` 是长表，新增任何 `metric_name` 都不用改表结构。
+- **你的分层线**：集中度里头部 / 腰部 / 尾部的分界默认 30 万 / 3 万。传 `head=` / `tail=`（`quant.concentration(..., head=5000, tail=500)` 或 `ins.concentration("collect_count", head=5000, tail=500)`），或设环境变量 `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL`。
 
 ---
 
 ## 📦 安装
+
+### 装成 agent 技能
+
+[SKILL.md](./SKILL.md) 教 agent 这套方法，装不装 Python 工具包都能用。
+
+**Skills CLI 支持的 agent**（Claude Code、Codex、Cursor、Gemini CLI 等）：
+
+```bash
+npx skills add millennialdreamer/millen-prism
+```
+
+**手动**：把仓库克隆到 agent 读技能的文件夹（Claude Code 是 `~/.claude/skills/`，Codex 是 `~/.agents/skills/`）：
+
+```bash
+git clone https://github.com/millennialdreamer/millen-prism ~/.claude/skills/millen-prism
+```
+
+新开一个会话，技能名是 `millen-prism`。要在这份副本里同时用工具包，在克隆下来的文件夹里跑 `pip install -e ".[forecast]"`（见下）。
+
+### 装 Python 工具包
 
 ```bash
 git clone https://github.com/millennialdreamer/millen-prism.git

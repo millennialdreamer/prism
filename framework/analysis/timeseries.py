@@ -19,10 +19,6 @@ Usage: import as a library — functions operate on the 5-table schema, called b
 """
 from __future__ import annotations
 
-from pathlib import Path
-
-DB = Path(__file__).resolve().parent.parent.parent / "demo.db"
-
 
 def snapshot_count(con, platform, metric="subs", scope="entity") -> dict:
     """Diagnose: how many objects have ≥2 snapshots (enough for time-series) and the data time span.

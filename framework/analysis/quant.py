@@ -17,11 +17,42 @@ Usage: import as a library — functions operate on the 5-table schema, called b
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import statistics
-from pathlib import Path
 
-DB = Path(__file__).resolve().parent.parent.parent / "demo.db"
+# Default head/mid/tail cut-offs for concentration(). They suit follower or view counts;
+# for saves in a small niche pass head=/tail= or set PRISM_TIER_HEAD / PRISM_TIER_TAIL.
+TIER_HEAD = 300_000
+TIER_TAIL = 30_000
+
+
+def _env_number(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be a number, got {raw!r}") from None
+
+
+def tier_thresholds(head: float | None = None, tail: float | None = None) -> tuple[float, float]:
+    """Resolve (head, tail): explicit argument, else env var PRISM_TIER_HEAD / PRISM_TIER_TAIL,
+    else TIER_HEAD / TIER_TAIL. head: values above it are head; tail: values below it are tail."""
+    h = head if head is not None else _env_number("PRISM_TIER_HEAD", TIER_HEAD)
+    t = tail if tail is not None else _env_number("PRISM_TIER_TAIL", TIER_TAIL)
+    if t < 0 or h < t:
+        raise ValueError(f"tier thresholds need 0 <= tail <= head, got tail={t}, head={h}")
+    return h, t
+
+
+def _short(v: float) -> str:
+    """300000 -> '300k', 1500000 -> '1.5M', 500 -> '500' (for tier labels)."""
+    for div, suffix in ((1_000_000, "M"), (1_000, "k")):
+        if v >= div:
+            return f"{v / div:g}{suffix}"
+    return f"{v:g}"
 
 
 def _latest(con: sqlite3.Connection, platform: str, scope: str,
@@ -46,27 +77,37 @@ def _latest(con: sqlite3.Connection, platform: str, scope: str,
     return con.execute(sql, args).fetchall()
 
 
-def concentration(con, platform, metric_name="subs", scope="entity") -> dict | None:
-    """Market concentration: HHI (0–10000) + top3/top10 share + head/mid/tail tier breakdown."""
+def concentration(con, platform, metric_name="subs", scope="entity", *,
+                  head: float | None = None, tail: float | None = None) -> dict | None:
+    """Market concentration: HHI (0–10000) + top3/top10 share + head/mid/tail tier breakdown.
+
+    Tiers: head > `head`, mid `tail`..`head`, tail < `tail`. Defaults 300k / 30k, overridable
+    per call or with the env vars PRISM_TIER_HEAD / PRISM_TIER_TAIL. Tier labels show the
+    thresholds in use, e.g. "head(>300k)"; the result also carries them as "thresholds"."""
+    head, tail = tier_thresholds(head, tail)
     vals = [v for _, v in _latest(con, platform, scope, metric_name) if v and v > 0]
     if not vals:
         return None
     total = sum(vals)
     shares = sorted((v / total for v in vals), reverse=True)
     hhi = round(sum(s * s for s in shares) * 10000)
-    tiers = {"head(>300k)": 0, "mid(30k-300k)": 0, "tail(<30k)": 0}
+    hk = f"head(>{_short(head)})"
+    mk = f"mid({_short(tail)}-{_short(head)})"
+    tk = f"tail(<{_short(tail)})"
+    tiers = {hk: 0, mk: 0, tk: 0}
     for v in vals:
-        if v > 300_000:
-            tiers["head(>300k)"] += 1
-        elif v >= 30_000:
-            tiers["mid(30k-300k)"] += 1
+        if v > head:
+            tiers[hk] += 1
+        elif v >= tail:
+            tiers[mk] += 1
         else:
-            tiers["tail(<30k)"] += 1
+            tiers[tk] += 1
     return {"n": len(vals), "HHI": hhi,
             "top3_share": round(sum(shares[:3]), 3),
             "top10_share": round(sum(shares[:10]), 3),
             "median": round(statistics.median(vals)),
-            "mean": round(statistics.mean(vals)), "tiers": tiers}
+            "mean": round(statistics.mean(vals)), "tiers": tiers,
+            "thresholds": {"head": head, "tail": tail}}
 
 
 def distribution(con, platform, metric_name="view_count", scope="item") -> dict | None:

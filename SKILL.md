@@ -48,7 +48,8 @@ the niche; a tight spread means steady, predictable performance. Spreadsheet:
   (0 = perfectly spread, 10000 = one item takes everything). Also report top-3 and top-10 share.
 - Tiers by absolute value: head > 300k, mid 30k–300k, tail < 30k. These thresholds suit
   follower or view counts; for saves in a small niche, pick thresholds that fit the data
-  and say so.
+  and say so (toolkit: `head=` / `tail=` or `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL`, see
+  "Make it yours").
 - High HHI = winner-take-most niche (hard to break in, but the winners are easy to study).
   Low HHI = fragmented niche (room for newcomers).
 
@@ -178,8 +179,11 @@ Python equivalent: `prism.analyze("bilibili", limit=15)` returns the same `Insig
 - **Schema**: extend `framework/schema.sql` if you need new tables; new metrics need no
   schema change — any `metric_name` works in the long `metrics` table, and the lenses take
   the metric name as an argument.
-- **Thresholds and pacing**: the head/mid/tail cut-offs live in `quant.concentration`; change
-  them for small niches. Rate limits are constructor arguments,
+- **Thresholds and pacing**: the head/mid/tail cut-offs default to 300k / 30k. Change them
+  for small niches per call, `quant.concentration(con, platform, metric, scope, head=5000,
+  tail=500)` or `ins.concentration("collect_count", head=5000, tail=500)`, or for every call
+  with the env vars `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL` (an argument beats the env var).
+  The tier labels in the result show the cut-offs used, e.g. `head(>5k)`. Rate limits are constructor arguments,
   `compliance.RateLimiter(lo, hi, daily_limit)` (defaults: 3–6 s between requests, 100 per
   day), passed to any adapter as `rate_limiter=`.
 

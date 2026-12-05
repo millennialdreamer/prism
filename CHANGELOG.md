@@ -2,6 +2,25 @@
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - Unreleased
+
+### Added
+- **Adjustable concentration tiers.** `quant.concentration` and `Insights.concentration` take `head=` / `tail=`; the env vars `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL` set the defaults (300k / 30k when unset). Tier labels show the cut-offs in use, and the result carries them under `thresholds`. Invalid values (non-numeric, or tail above head) raise `ValueError`. With nothing set, output is unchanged.
+- `PRISM_LLM_KEY` sets the API key the sentiment lens sends to its endpoint (was hard-coded).
+- README: how to install Prism as an agent skill (Skills CLI or a clone into the skills folder).
+
+### Changed
+- `SKILL.md` is method first: the analysis lenses (collect-rate, percentiles, concentration, content type, coin rate) come before the optional toolkit.
+- `.env.template` lists only variables the code reads; fetch pacing is documented as a `RateLimiter` argument.
+- CI runs with read-only repository permissions; Dependabot keeps GitHub Actions up to date.
+
+### Fixed
+- `note_type_compare` falls back to `items.item_type` when `meta.note_type` is missing, so imported and Douyin rows group by type too.
+- mypy passes with both old and new pycryptodome stubs.
+
+### Removed
+- Unused `DB` path constants in `framework/analysis/quant.py` and `timeseries.py` (they pointed at a file that does not exist).
+
 ## [0.5.0] - 2026-12-03
 
 ### Changed

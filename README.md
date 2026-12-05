@@ -82,6 +82,25 @@ repeatably on larger data.
 - **Your field names**: `framework/config/*_selectors.yml` (or point `XHS_SELECTORS_PATH` / `BILI_SELECTORS_PATH` / `DOUYIN_SELECTORS_PATH` / `KUAISHOU_SELECTORS_PATH` at your own copy).
 - **Your model**: the sentiment lens and title embeddings call any OpenAI-compatible endpoint — set `PRISM_LLM_BASE` (default `http://localhost:4000/v1`), `PRISM_LLM_PRIMARY`, `PRISM_LLM_REVIEWER`, `PRISM_LLM_KEY` in your environment.
 - **Your metrics**: the `metrics` table is a long table — any new `metric_name` works with no schema change.
+- **Your tiers**: the head / mid / tail cut-offs in the concentration lens default to 300k / 30k. Pass `head=` / `tail=` (`quant.concentration(..., head=5000, tail=500)` or `ins.concentration("collect_count", head=5000, tail=500)`), or set `PRISM_TIER_HEAD` / `PRISM_TIER_TAIL`.
+
+### Install as an agent skill
+
+[SKILL.md](./SKILL.md) teaches an agent the method; it works with or without the Python toolkit.
+
+**Any agent the Skills CLI supports** (Claude Code, Codex, Cursor, Gemini CLI and others):
+
+```bash
+npx skills add millennialdreamer/millen-prism
+```
+
+**By hand**: clone the repository into the folder your agent loads skills from (`~/.claude/skills/` for Claude Code, `~/.agents/skills/` for Codex):
+
+```bash
+git clone https://github.com/millennialdreamer/millen-prism ~/.claude/skills/millen-prism
+```
+
+Start a new session; the skill shows up as `millen-prism`. To also use the toolkit from that copy, run `pip install -e ".[forecast]"` inside the cloned folder (see Quickstart).
 
 ## Quickstart
 

@@ -98,3 +98,50 @@ def test_topic_frequency(tmp_path):
     freq = dict(xhs_insights.topic_frequency(con, "xhs"))
     assert freq["美食"] == 2    # appears in i1 + i3
     st.close()
+
+
+def test_concentration_default_tiers(tmp_path, monkeypatch):
+    """Default cut-offs: head > 300k, mid 30k–300k, tail < 30k."""
+    monkeypatch.delenv("PRISM_TIER_HEAD", raising=False)
+    monkeypatch.delenv("PRISM_TIER_TAIL", raising=False)
+    con, st = _sample(tmp_path)                         # collect 50 / 80 / 90: all tail
+    c = quant.concentration(con, "xhs", "collect_count", "item")
+    assert c["tiers"] == {"head(>300k)": 0, "mid(30k-300k)": 0, "tail(<30k)": 3}
+    assert c["thresholds"] == {"head": 300_000, "tail": 30_000}
+    st.close()
+
+
+def test_concentration_tiers_by_argument(tmp_path):
+    """head= / tail= override the cut-offs; labels follow them."""
+    con, st = _sample(tmp_path)
+    c = quant.concentration(con, "xhs", "collect_count", "item", head=85, tail=60)
+    assert c["tiers"] == {"head(>85)": 1, "mid(60-85)": 1, "tail(<60)": 1}
+    st.close()
+
+
+def test_concentration_tiers_by_env(tmp_path, monkeypatch):
+    """PRISM_TIER_HEAD / PRISM_TIER_TAIL set the defaults; an argument still wins."""
+    monkeypatch.setenv("PRISM_TIER_HEAD", "70")
+    monkeypatch.setenv("PRISM_TIER_TAIL", "55")
+    con, st = _sample(tmp_path)
+    c = quant.concentration(con, "xhs", "collect_count", "item")
+    assert c["tiers"] == {"head(>70)": 2, "mid(55-70)": 0, "tail(<55)": 1}
+    c = quant.concentration(con, "xhs", "collect_count", "item", head=100)
+    assert c["tiers"] == {"head(>100)": 0, "mid(55-100)": 2, "tail(<55)": 1}
+    st.close()
+
+
+def test_concentration_rejects_bad_thresholds(tmp_path, monkeypatch):
+    import pytest
+    con, st = _sample(tmp_path)
+    with pytest.raises(ValueError):
+        quant.concentration(con, "xhs", "collect_count", "item", head=10, tail=20)
+    monkeypatch.setenv("PRISM_TIER_HEAD", "lots")
+    with pytest.raises(ValueError, match="PRISM_TIER_HEAD"):
+        quant.concentration(con, "xhs", "collect_count", "item")
+    st.close()
+
+
+def test_tier_labels_shorten_large_numbers():
+    assert quant._short(1_500_000) == "1.5M" and quant._short(30_000) == "30k"
+    assert quant._short(500) == "500"

@@ -92,9 +92,11 @@ class Insights:
         """Quantile distribution of a metric (head extremity / long-tail length)."""
         return quant.distribution(self.con, self.platform, metric, "item")
 
-    def concentration(self, metric: str = "collect_count"):
-        """Market concentration (HHI + head/mid/tail tiers) of a metric."""
-        return quant.concentration(self.con, self.platform, metric, "item")
+    def concentration(self, metric: str = "collect_count", *,
+                      head: float | None = None, tail: float | None = None):
+        """Market concentration (HHI + head/mid/tail tiers) of a metric.
+        head / tail: tier cut-offs (default 300k / 30k, or PRISM_TIER_HEAD / PRISM_TIER_TAIL)."""
+        return quant.concentration(self.con, self.platform, metric, "item", head=head, tail=tail)
 
     def close(self):
         self.con.close()
